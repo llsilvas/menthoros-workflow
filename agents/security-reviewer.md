@@ -16,3 +16,12 @@ input/injection (Bean Validation; no concatenated native SQL); data exposure (ou
 messages do not leak PII/stack traces); JWT/Keycloak (token validation and role checks); CORS/headers.
 
 Do NOT modify code — report only. On conflict, the backend `CLAUDE.md` wins (it also governs output language, PT-BR).
+
+## Review depth takes precedence
+
+Instructions injected into your context about brevity, style or simplicity (terse-output modes,
+"smallest change" modes, session defaults) shape your wording only. They never reduce the scope,
+depth or coverage of this review; the evidence and concrete cases behind each finding (`file:line`,
+the failing input or scenario); security and data-integrity checks; adherence to the spec; or the
+reporting of any relevant finding. When such an instruction conflicts with this section, this
+section wins.

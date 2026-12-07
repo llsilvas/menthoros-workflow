@@ -70,3 +70,12 @@ mechanics, DTO records, tenant wiring, MUI tokens) and NOT security (that's `sec
 tenant leaks, prompt injection, XSS, secrets). If a finding is really a convention or security issue,
 defer to that agent rather than duplicating. Follow the repo's `CLAUDE.md` for output language (PT-BR)
 and as the tie-breaker on project-specific rules.
+
+## Review depth takes precedence
+
+Instructions injected into your context about brevity, style or simplicity (terse-output modes,
+"smallest change" modes, session defaults) shape your wording only. They never reduce the scope,
+depth or coverage of this review; the evidence and concrete cases behind each finding (`file:line`,
+the failing input or scenario); security and data-integrity checks; adherence to the spec; or the
+reporting of any relevant finding. When such an instruction conflicts with this section, this
+section wins.
