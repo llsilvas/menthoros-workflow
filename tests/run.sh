@@ -103,7 +103,7 @@ bexpect "-C por segmento (checkout fora)" "git -C REPO status && git -C /tmp che
 
 # ---- qa-gate: decision logic with stubbed mvnw/npm ----
 qagate(){ # $1=projectdir -> exit code (PATH may be augmented by caller via $2)
-  ( cd "$1" && CLAUDE_PROJECT_DIR="$1" PATH="${2:-$PATH}" bash "$HOOKS/qa-gate.sh" >/dev/null 2>&1 )
+  ( cd "$1" && CLAUDE_PROJECT_DIR="$1" PATH="${2:-$PATH}" bash "$HOOKS/qa-gate.sh" </dev/null >/dev/null 2>&1 )
   echo $?
 }
 qexpect(){ [ "$2" = "$3" ] && ok "$1" || ko "$1" "$2" "$3"; }
@@ -130,6 +130,70 @@ qexpect "frontend checks pass -> 0" "$(qagate "$d" "$d/bin:$PATH")" 0
 printf '#!/bin/sh\nexit 1\n' > "$d/bin/npm"; chmod +x "$d/bin/npm"
 qexpect "frontend checks fail -> 2" "$(qagate "$d" "$d/bin:$PATH")" 2; rm -rf "$d"
 
+# ---- qa-gate: fluxo de worktree (R10-ENG-002) ----
+# Workspace sem git na raiz, como o real: CLAUDE_PROJECT_DIR aponta para a raiz e o repo da change
+# é um worktree em .worktrees/<repo>-<change>. O hook recebe o cwd da sessão no JSON do Stop.
+# qws <stack...> -> cria o workspace e ecoa a raiz. Cada stack (backend|front) vira um clone com
+# origin, base em develop e um worktree em feat/chg com uma alteração de src/ JÁ COMMITADA.
+qws(){
+  local t s o m w; t="$(mktemp -d)"; mkdir -p "$t/.worktrees" "$t/bin" "$t/origins" "$t/apps"
+  for s in "$@"; do
+    o="$t/origins/$s.git"; m="$t/apps/$s"; w="$t/.worktrees/$s-chg"
+    git init -q --bare "$o"; git init -q "$m"
+    git -C "$m" config user.email t@t; git -C "$m" config user.name t
+    mkdir -p "$m/src"; echo a > "$m/src/a"; echo doc > "$m/README.md"
+    if [ "$s" = backend ]; then touch "$m/pom.xml"; printf '#!/bin/sh\nexec "$QA_STUB"\n' > "$m/mvnw"; chmod +x "$m/mvnw"
+    else echo '{}' > "$m/package.json"; fi
+    git -C "$m" add . && git -C "$m" commit -q -m base && git -C "$m" branch -m develop
+    git -C "$m" remote add origin "$o" && git -C "$m" push -q origin develop
+    git -C "$m" remote set-head origin develop
+    git -C "$m" worktree add -q "$w" -b feat/chg
+    echo changed >> "$w/src/a"; git -C "$w" commit -q -am checkpoint
+  done
+  printf '#!/bin/sh\nexit 0\n' > "$t/bin/ok"; printf '#!/bin/sh\nexit 1\n' > "$t/bin/ko"; chmod +x "$t/bin/ok" "$t/bin/ko"
+  echo "$t"
+}
+# qstop <raiz> <cwd> <ok|ko> [stop_hook_active] [ok|ko do npm] -> exit code.
+# ok|ko é o resultado dos testes stubados (mvnw e npm; o 5º argumento separa o do npm).
+qstop(){
+  local t="$1" json; mkdir -p "$t/stub"; ln -sf "$t/bin/${5:-$3}" "$t/stub/npm"
+  json="$(python3 -c 'import json,sys;print(json.dumps({"cwd":sys.argv[1],"stop_hook_active":sys.argv[2]=="true"}))' "$2" "${4:-false}")"
+  ( cd "$t" && printf '%s' "$json" | CLAUDE_PROJECT_DIR="$t" QA_STUB="$t/bin/$3" PATH="$t/stub:$PATH" bash "$HOOKS/qa-gate.sh" >/dev/null 2>&1 )
+  echo $?
+}
+
+echo "qa-gate — worktree, checkpoint e cache:"
+t="$(qws backend)"; w="$t/.worktrees/backend-chg"
+qexpect "raiz sem git + checkpoint commitado + teste quebrado -> 2" "$(qstop "$t" "$w" ko)" 2
+qexpect "mesmo cenário com teste verde -> 0"                         "$(qstop "$t" "$w" ok)" 0
+qexpect "cwd na raiz (fora de repo) -> 0, nada a verificar"          "$(qstop "$t" "$t" ko)" 0
+qexpect "hook recursivo (stop_hook_active) não bloqueia de novo -> 1" "$(echo x >> "$w/src/a"; qstop "$t" "$w" ko true)" 1
+rm -rf "$t"
+
+t="$(qws front)"; w="$t/.worktrees/front-chg"
+qexpect "front verde grava o cache -> 0"                 "$(qstop "$t" "$w" ok)" 0
+qexpect "cache válido: mesmo estado não roda de novo -> 0" "$(qstop "$t" "$w" ko)" 0
+echo more >> "$w/src/a"
+qexpect "cache invalidado por alteração em src -> 2"     "$(qstop "$t" "$w" ko)" 2
+qexpect "falha não vira cache de aprovação -> 2"         "$(qstop "$t" "$w" ko)" 2
+git -C "$w" checkout -q -- src/a; echo n > "$w/src/novo.ts"
+qexpect "arquivo novo não rastreado -> 2"                "$(qstop "$t" "$w" ko)" 2
+rm "$w/src/novo.ts"; echo '{"x":1}' > "$w/package.json"
+qexpect "só configuração alterada (package.json) -> 2"   "$(qstop "$t" "$w" ko)" 2
+rm -rf "$t"
+
+t="$(qws front)"; w="$t/.worktrees/front-chg"
+git -C "$w" reset -q --soft HEAD~1 && git -C "$w" checkout -q HEAD -- src/a 2>/dev/null; git -C "$w" reset -q
+echo doc2 >> "$w/README.md"
+qexpect "só documentação alterada -> 0, sem rodar"       "$(qstop "$t" "$w" ko)" 0
+git -C "$t/apps/front" remote set-head origin --delete
+qexpect "baseline indisponível não é sucesso -> 1"       "$(qstop "$t" "$w" ko)" 1
+rm -rf "$t"
+
+t="$(qws backend front)"
+qexpect "multi-repo: irmão da mesma change quebrado -> 2" "$(qstop "$t" "$t/.worktrees/backend-chg" ok false ko)" 2
+qexpect "multi-repo: os dois verdes -> 0"                 "$(qstop "$t" "$t/.worktrees/backend-chg" ok)" 0
+rm -rf "$t"
 
 # ---- migration-guard: destructive Flyway DDL on Edit|Write|MultiEdit ----
 mguard(){ # $1=json $2=optional env assignment -> exit code
