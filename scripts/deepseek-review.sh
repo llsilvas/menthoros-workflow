@@ -5,29 +5,36 @@
 # Usage:
 #   deepseek-review.sh review      [--base <ref>] [--cwd <dir>] [--max-words <n>]
 #   deepseek-review.sh adversarial [--base <ref>] [--cwd <dir>] [--max-words <n>]
+#   deepseek-review.sh spec <change-dir|file.md>... [--cwd <dir>] [--max-words <n>]
 #
-# Reads DEEPSEEK_API_KEY from the environment, or from a .env file found by
-# walking up from --cwd (or the current directory). Prints the model's
-# response to stdout; diagnostics go to stderr. Exit code reflects the HTTP
-# call only — the review verdict is in the printed text, same as Codex.
+# `review`/`adversarial` read the git diff. `spec` reads spec files instead (every *.md under a
+# directory), for the DoR pass of `/implement init`, which runs before any branch or diff exists.
+#
+# Reads DEEPSEEK_API_KEY from the environment, or from the nearest .env that defines it, walking
+# up from --cwd (or the current directory) — a .env without the key does not stop the search, so
+# one key in <workspace>/.env serves every repo and worktree below it. Prints the model's response
+# to stdout; diagnostics go to stderr. Exit: 64 usage, 65 nothing to review, 66 cwd not found,
+# 69 no key, 1 HTTP/API failure. The review verdict is in the printed text, same as Codex.
 set -uo pipefail
 
 mode="${1:-}"
 shift || true
 case "$mode" in
-  review|adversarial) ;;
-  *) echo "usage: deepseek-review.sh <review|adversarial> [--base <ref>] [--cwd <dir>] [--max-words <n>]" >&2; exit 64 ;;
+  review|adversarial|spec) ;;
+  *) echo "usage: deepseek-review.sh <review|adversarial|spec> [<path>...] [--base <ref>] [--cwd <dir>] [--max-words <n>]" >&2; exit 64 ;;
 esac
 
 base="develop"
 cwd="."
 max_words=350
+paths=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) base="$2"; shift 2 ;;
     --cwd) cwd="$2"; shift 2 ;;
     --max-words) max_words="$2"; shift 2 ;;
-    *) echo "[deepseek-review] unknown arg: $1" >&2; exit 64 ;;
+    *) if [ "$mode" = spec ] && [ "${1#-}" = "$1" ]; then paths+=("$1"); shift
+       else echo "[deepseek-review] unknown arg: $1" >&2; exit 64; fi ;;
   esac
 done
 
@@ -37,25 +44,36 @@ if [ -z "${DEEPSEEK_API_KEY:-}" ]; then
   dir="$PWD"
   while [ "$dir" != "/" ]; do
     if [ -f "$dir/.env" ]; then
-      key="$(grep -m1 '^DEEPSEEK_API_KEY=' "$dir/.env" | cut -d= -f2-)"
-      [ -n "$key" ] && DEEPSEEK_API_KEY="$key"
-      break
+      key="$(grep -m1 '^DEEPSEEK_API_KEY=' "$dir/.env" | cut -d= -f2- | tr -d "\"'\r")"
+      [ -n "$key" ] && { DEEPSEEK_API_KEY="$key"; break; }
     fi
     dir="$(dirname "$dir")"
   done
 fi
 if [ -z "${DEEPSEEK_API_KEY:-}" ]; then
-  echo "[deepseek-review] DEEPSEEK_API_KEY not set and no .env found above $cwd" >&2
+  echo "[deepseek-review] DEEPSEEK_API_KEY not set in the environment or in any .env at or above $cwd" >&2
   exit 69
 fi
 
-diff="$(git diff "${base}...HEAD" 2>/dev/null)"
-if [ -z "$diff" ]; then
-  diff="$(git diff 2>/dev/null)"
+if [ "$mode" = spec ]; then
+  # ${paths[@]+...}: array vazio com `set -u` quebra no bash 3.2 do macOS.
+  diff="$(for p in ${paths[@]+"${paths[@]}"}; do
+    if [ -d "$p" ]; then find "$p" -type f -name '*.md' | sort; else printf '%s\n' "$p"; fi
+  done | while IFS= read -r f; do
+    [ -f "$f" ] && { printf '\n===== %s =====\n' "$f"; cat "$f"; }
+  done)"
+  nothing="no spec file found in: ${paths[*]:-<no path given>}"
+else
+  diff="$(git diff "${base}...HEAD" 2>/dev/null)"
+  if [ -z "$diff" ]; then
+    diff="$(git diff 2>/dev/null)"
+  fi
+  nothing="no diff found against '$base' or in the working tree"
 fi
 if [ -z "$diff" ]; then
-  echo "[deepseek-review] no diff found against '$base' or in the working tree" >&2
-  exit 0
+  # Não é sucesso: sair 0 aqui se confundia com "revisão feita" (R10-ENG-015).
+  echo "[deepseek-review] $nothing" >&2
+  exit 65
 fi
 
 if [ "$mode" = review ]; then
@@ -64,6 +82,13 @@ Review the diff below for defects: correctness bugs, security issues, multi-tena
 edge cases. Report ONLY real, verifiable findings — do not restate the diff. Output a prioritized \
 list (Critical / Important / Minor) with file:line and a one-line fix, then end with an explicit \
 verdict line: 'VERDICT: <one sentence>'. Hard cap: ${max_words} words total."
+elif [ "$mode" = spec ]; then
+  instructions="You are an adversarial reviewer of a software change SPEC, before any code exists, \
+independent of the primary (Claude) author. Challenge it: which assumption about the existing system \
+may be false or stale? Which acceptance criterion is untestable, ambiguous or describes an unreachable \
+flow? What dependency, risk, rollback or post-deploy validation is missing? Do not restate the spec. \
+Output a prioritized list (Critical / Important / Minor) citing the file and section, then end with an \
+explicit verdict line: 'VERDICT: READY' or 'VERDICT: NOT READY — <why>'. Hard cap: ${max_words} words total."
 else
   instructions="You are an adversarial reviewer running a pre-mortem on the change below, independent \
 of the primary (Claude) author. Challenge the approach and design choices, not style: what does it \
