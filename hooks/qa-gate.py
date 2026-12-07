@@ -160,7 +160,9 @@ def main():
             continue
         if not any(state):
             continue
-        key = state_key(top, kind, commands, since, *state)
+        # sem branch-base o diff é contra HEAD: é o HEAD que identifica a árvore
+        base = since or git(top, "rev-parse", "HEAD")
+        key = state_key(top, kind, commands, base, *state)
         cache = cache_path(top)
         verified = cache_read(cache)
         if key and key in verified:
@@ -181,9 +183,14 @@ def main():
                     note("a verificação continua falhando — não bloqueado de novo, e não aprovado.")
                     sys.exit(1)
                 sys.exit(2)
-        # Só aprova o que foi testado: se a árvore mudou durante a suíte, a chave não vale.
+        # Só aprova o que foi testado: se a árvore mudou durante a suíte, o que passou não é o
+        # estado atual — sem cache e sem sucesso.
         after = relevant_state(top, since)
-        if cache and key and after is not None and state_key(top, kind, commands, since, *after) == key:
+        if after is None or state_key(top, kind, commands, base, *after) != key:
+            if key:
+                unknown = True
+                note(f"{top}: a árvore mudou durante a verificação — resultado inconclusivo.")
+        elif cache and key:
             # shortcut: sem lock — duas sessões podem perder a entrada uma da outra (custa uma
             # suíte a mais, nunca uma aprovação indevida); a troca é atômica para não corromper.
             tmp = f"{cache}.{os.getpid()}"

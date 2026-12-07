@@ -217,10 +217,14 @@ rm -rf "$t"
 
 t="$(qws backend)"; w="$t/.worktrees/backend-chg"
 printf '#!/bin/sh\necho durante >> src/a\nexit 0\n' > "$t/bin/mut"; chmod +x "$t/bin/mut"
-qexpect "C002-4 árvore muda durante o teste, teste verde -> 0"  "$(qstop "$t" "$w" mut)" 0
+qexpect "C002-9 árvore muda durante o teste: inconclusivo -> 1" "$(qstop "$t" "$w" mut)" 1
 git -C "$w" checkout -q -- src/a
 qexpect "C002-4 estado anterior não ficou aprovado -> 2"        "$(qstop "$t" "$w" ko)" 2
 printf '#!/bin/sh\nsleep 5\n' > "$t/bin/lento"; chmod +x "$t/bin/lento"
+git -C "$w" remote remove origin; echo x >> "$w/src/a"
+qexpect "C002-8 sem origin: patch aprovado sobre HEAD A -> 0"    "$(qstop "$t" "$w" ok)" 0
+echo z > "$w/src/z"; git -C "$w" add src/z; git -C "$w" commit -q -m z
+qexpect "C002-8 sem origin: mesmo patch sobre HEAD B roda -> 2"  "$(qstop "$t" "$w" ko)" 2
 qexpect "prazo interno estourado não é sucesso -> 1"            "$(QA_GATE_TIMEOUT=1 qstop "$t" "$w" lento)" 1
 rm -rf "$t"
 
