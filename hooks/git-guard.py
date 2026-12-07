@@ -33,7 +33,6 @@ SHELLS = {"bash", "sh", "zsh"}
 SEP, REDIR = "\x00", "\x01"  # marcadores postos pelo scanner onde havia operador FORA de aspas
 ASSIGNMENT = re.compile(r"(\w+)=(.*)", re.S)
 VARIABLE = re.compile(r"\$(\w+)|\$\{(\w+)\}")
-HEREDOC_OPEN = re.compile(r"<<(-?)\s*(?:'([^']*)'|\"([^\"]*)\"|\\?([\w.-]+))")
 # Opções que consomem o argumento seguinte: sem isto o valor de `-m` seria lido como flag.
 VALUE_OPTS = {
     "commit": {"-m", "-F", "-C", "-c", "-t", "--message", "--file", "--author", "--date", "--reuse-message",
@@ -69,6 +68,32 @@ def git_out(directory, *args):
 def git_ok(directory, *args):
     p = run_git(directory, *args)
     return bool(p) and p.returncode == 0
+
+
+def heredoc_open(cmd, i):
+    """`i` aponta para `<<`. -> (delimitador já sem aspas, <<-?, fim da palavra) ou None.
+    O delimitador é uma palavra do shell: `E'OF'`, `"EOF"` e `\\EOF` terminam todos em `EOF`."""
+    n, j = len(cmd), i + 2
+    strip_tabs = cmd[j:j + 1] == "-"
+    j += strip_tabs
+    while j < n and cmd[j] in " \t":
+        j += 1
+    word, start = [], j
+    while j < n and not cmd[j].isspace() and cmd[j] not in "<>&|;()":
+        c = cmd[j]
+        if c in "'\"":
+            end = cmd.find(c, j + 1)
+            if end == -1:
+                return None
+            word.append(cmd[j + 1:end])
+            j = end + 1
+        elif c == "\\" and j + 1 < n:
+            word.append(cmd[j + 1])
+            j += 2
+        else:
+            word.append(c)
+            j += 1
+    return ("".join(word), strip_tabs, j) if j > start else None
 
 
 def scan(cmd):
@@ -109,14 +134,18 @@ def scan(cmd):
                         break
             pending = []
             out.append(f" {SEP} ")
-        elif cmd.startswith("<<", i) and not cmd.startswith("<<<", i) and HEREDOC_OPEN.match(cmd, i):
-            m = HEREDOC_OPEN.match(cmd, i)
-            pending.append((m.group(2) or m.group(3) or m.group(4) or "", bool(m.group(1))))
-            i = m.end()
+        elif cmd.startswith("<<", i) and not cmd.startswith("<<<", i) and heredoc_open(cmd, i):
+            delimiter, strip_tabs, i = heredoc_open(cmd, i)
+            pending.append((delimiter, strip_tabs))
         elif c in "<>" or (c == "&" and cmd[i + 1:i + 2] == ">"):
             i += 1
             while i < n and cmd[i] in "<>&|":
                 i += 1
+            j = len(out)  # `2>arquivo`: o descritor é do redirecionamento, não o nome do comando
+            while j and out[j - 1].isdigit():
+                j -= 1
+            if j < len(out) and (j == 0 or out[j - 1][-1:].isspace()):
+                del out[j:]
             out.append(f" {REDIR} ")
         elif c in "&|;()":
             out.append(f" {SEP} ")
@@ -311,7 +340,9 @@ class Guard:
             self.check_branch_switch(sub, rest, positional, directory)
 
     def check_push(self, flags, positional, directory):
-        if "-n" in flags or has_long(flags, "--dry-run", "--dr"):
+        # a negação posterior desfaz a opção: `--dry-run --no-dry-run` envia de verdade
+        if (("-n" in flags or has_long(flags, "--dry-run", "--dr"))
+                and not has_long(flags, "--no-dry-run", "--no-dr")):
             return
         branch, name = self.repo(directory)
         d = self.effective_dir(directory)
@@ -334,7 +365,8 @@ class Guard:
         if not positional[1:]:
             if any(has_long(flags, n, p) for n, p in (("--all", "--al"), ("--mirror", "--mir"), ("--branches", "--br"))):
                 targets += [(b, force_all, delete_all) for b in existing]
-            elif not has_long(flags, "--tags", "--ta"):  # `push --tags` sem refspec envia só tags
+            elif not has_long(flags, "--tags", "--ta") or has_long(flags, "--no-tags", "--no-t"):
+                # `push --tags` sem refspec envia só tags; negado, volta a enviar a branch atual
                 upstream = git_out(d, "rev-parse", "--abbrev-ref", "@{u}")
                 targets += [(b, force_all, delete_all) for b in {branch, upstream.partition("/")[2]}]
         for dst, forced, deleting in targets:

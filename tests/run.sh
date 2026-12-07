@@ -160,6 +160,12 @@ sexpect "merge em master (product)"            "git merge docs/x"               
 sexpect "C001-1 separador entre aspas não corta" 'git commit -m ";" --no-verify'                 wt   2
 sexpect "C001-2 <<EOF entre aspas não é heredoc" $'echo \'<<EOF\'\ngit reset --hard\nEOF'         wt   2
 sexpect "C001-2 heredoc vazio"                 $'cat <<\'EOF\'\nEOF\ngit reset --hard\nEOF'       wt   2
+sexpect "C001-10 fd antes do redirecionamento" "2>/dev/null git reset --hard"                    wt   2
+sexpect "C001-10 fd &> antes do comando"       "&>/dev/null git reset --hard"                    wt   2
+sexpect "C001-11 delimitador com aspas parciais" $'cat <<E\'OF\'\nEOF\ngit reset --hard'          wt   2
+sexpect "C001-11 delimitador com barra"        $'cat <<\\EOF\nEOF\ngit reset --hard'             wt   2
+sexpect "C001-12 dry-run negado depois"        "git push --dry-run --no-dry-run --force origin develop" wt 2
+sexpect "C001-12 --tags negado em develop"     "git push --tags --no-tags"                       main 2
 sexpect "C001-3 command -- git"                "command -- git commit -m x"                      main 2
 sexpect "C001-3 env -i git"                    "env -i git commit -m x"                          main 2
 sexpect "C001-3 if/then"                       "if true; then git commit -m x; fi"               main 2
