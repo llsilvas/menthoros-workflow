@@ -169,6 +169,59 @@ qexpect "unknown flag -> usage error"  "$(dsreview review --nope x)"            
 qexpect "missing cwd -> not found"     "$(dsreview review --cwd /no/such/dir)"          66
 d="$(mktemp -d)"; qexpect "no API key, no .env -> missing key" "$(dsreview review --cwd "$d")" 69; rm -rf "$d"
 
+# ---- check-traceability: Iniciativa -> Change (R10-ENG-009) ----
+# Portfólio G5 mínimo: INI-01 (GAP-001, GAP-002) e INI-02 (GAP-003). Cada caso monta um OpenSpec.
+tfix(){ # ecoa a raiz; cria g5/ e openspec/changes/
+  local t; t="$(mktemp -d)"; mkdir -p "$t/g5" "$t/openspec/changes/archive/2026-12"
+  printf '| `INI-01` | a |\n| `INI-02` | b |\n' > "$t/g5/G5-01 Register.md"
+  printf '| `GAP-001` | `INI-01` | x |\n| `GAP-002` | `INI-01` | x |\n| `GAP-003` | `INI-02` | x |\n' > "$t/g5/G5-02 Matrix.md"
+  echo "$t"
+}
+tchange(){ # $1=raiz $2=caminho relativo a changes/ $3..=linhas do proposal
+  local d="$1/openspec/changes/$2"; mkdir -p "$d"; shift 2; printf '%s\n' "# proposta" "$@" > "$d/proposal.md"
+}
+trace(){ # $1=raiz, resto=args -> exit code
+  local t="$1"; shift
+  python3 "$SCRIPTS/check-traceability.py" --openspec "$t/openspec" --g5 "$t/g5" "$@" >/dev/null 2>&1; echo $?
+}
+
+echo "check-traceability — Iniciativa -> Change:"
+t="$(tfix)"
+tchange "$t" valida        '**Tamanho:** S · **Trilha:** Fast' '' '**Iniciativa:** INI-01' '**Gaps:** GAP-001, GAP-002'
+tchange "$t" duas-ini      '**Iniciativa:** INI-01, INI-02' '**Gaps:** GAP-002, GAP-003' '**Decisões:** R10-D25'
+tchange "$t" sem-gap       '**Iniciativa:** INI-02' '**Gaps:** nenhum'
+tchange "$t" manutencao    '**Iniciativa:** nenhuma — manutenção do CI, sem relação com o portfólio'
+tchange "$t" legado        'sem campos de rastreabilidade'
+tchange "$t" filha         '**Iniciativa:** INI-01' '**Gaps:** GAP-001' '**Origem:** valida'
+tchange "$t" archive/2026-12/2026-12-01-antiga '**Iniciativa:** INI-01' '**Gaps:** GAP-001'
+qexpect "acervo válido (N:M, split, sem iniciativa, legado) -> 0" "$(trace "$t")" 0
+qexpect "--require em change com o campo -> 0"                  "$(trace "$t" --require valida)" 0
+qexpect "--require em change legada sem o campo -> 1"           "$(trace "$t" --require legado)" 1
+qexpect "--require em change inexistente -> 1"                  "$(trace "$t" --require nao-existe)" 1
+got="$(python3 "$SCRIPTS/check-traceability.py" --openspec "$t/openspec" --g5 "$t/g5" --query GAP-001 2>/dev/null | sort | tr '\n\t' ' :')"
+qexpect "consulta reversa GAP-001 acha ativas e arquivada" "$got" "arquivada:antiga ativa:filha ativa:valida "
+got="$(python3 "$SCRIPTS/check-traceability.py" --openspec "$t/openspec" --g5 "$t/g5" --query INI-02 2>/dev/null | sort | tr '\n\t' ' :')"
+qexpect "consulta reversa INI-02 (muitos-para-muitos)"     "$got" "ativa:duas-ini ativa:sem-gap "
+rm -rf "$t"
+
+tbad(){ # $1=descrição, resto=linhas do proposal de uma única change inválida -> espera exit 1
+  local t d; t="$(tfix)"; d="$1"; shift
+  tchange "$t" pai '**Iniciativa:** INI-01' '**Gaps:** GAP-001'
+  tchange "$t" alvo "$@"
+  qexpect "$d -> 1" "$(trace "$t")" 1; rm -rf "$t"
+}
+tbad "iniciativa inexistente"                 '**Iniciativa:** INI-99' '**Gaps:** nenhum'
+tbad "iniciativa mal formada"                 '**Iniciativa:** INI-1' '**Gaps:** nenhum'
+tbad "gap inexistente"                        '**Iniciativa:** INI-01' '**Gaps:** GAP-999'
+tbad "gap de outra iniciativa"                '**Iniciativa:** INI-01' '**Gaps:** GAP-003'
+tbad "iniciativa declarada sem o campo Gaps"  '**Iniciativa:** INI-01'
+tbad "nenhuma sem justificativa"              '**Iniciativa:** nenhuma'
+tbad "sem iniciativa mas com gaps"            '**Iniciativa:** nenhuma — manutenção de infraestrutura' '**Gaps:** GAP-001'
+tbad "origem inexistente"                     '**Iniciativa:** INI-01' '**Gaps:** GAP-001' '**Origem:** sumiu'
+tbad "filha com gap fora da origem"           '**Iniciativa:** INI-01' '**Gaps:** GAP-001, GAP-002' '**Origem:** pai'
+t="$(tfix)"; rm "$t/g5/G5-02 Matrix.md"
+qexpect "G5 ausente não é sucesso -> 2" "$(trace "$t")" 2; rm -rf "$t"
+
 # ---- plugin manifest — must be loadable (regression guard for the 1.8.2 fallback bug) ----
 echo "plugin manifest — must be valid & loadable:"
 python3 "$(dirname "$0")/validate-manifests.py" >/dev/null 2>&1
