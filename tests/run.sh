@@ -101,6 +101,110 @@ bexpect "repo sem develop (master-only)"  "git checkout -b docs/x"              
 bexpect "worktree add no principal"       "git worktree add ../w -b feat/z"        main 0
 bexpect "-C por segmento (checkout fora)" "git -C REPO status && git -C /tmp checkout -b q" out 0
 
+# ---- git-guard: interpretação por segmento (R10-ENG-001) ----
+# Cenário: app/ (principal em develop, branch feat/x), wt/ (worktree de app em feat/y),
+# menthoros-product/ (master-only, em master) e out/ (fora de qualquer repo).
+# $1=comando (REPO, WT e PROD viram paths) $2=cwd da sessão (main|wt|prod|out) -> exit code.
+# O processo do hook roda sempre em out/: o repo alvo vem do "cwd" do JSON ou do próprio comando.
+sguard(){
+  local t r w p o json rc
+  t="$(mktemp -d)"; r="$t/app"; w="$t/wt"; p="$t/menthoros-product"; o="$t/out"; mkdir -p "$r" "$p" "$o"
+  for d in "$r" "$p"; do
+    git -C "$d" init -q; git -C "$d" config user.email t@t; git -C "$d" config user.name t
+    git -C "$d" commit -q --allow-empty -m init
+  done
+  git -C "$r" branch -m develop; git -C "$r" branch feat/x; git -C "$r" worktree add -q "$w" -b feat/y 2>/dev/null
+  mkdir -p "$w/sub"; git -C "$p" branch -m master
+  json="$(python3 -c 'import json,sys
+c,r,w,p,o,where=sys.argv[1:7]
+c=c.replace("REPO",r).replace("WT",w).replace("PROD",p)
+print(json.dumps({"tool_input":{"command":c},"cwd":{"main":r,"wt":w,"prod":p,"out":o}[where]}))' "$1" "$r" "$w" "$p" "$o" "$2")"
+  ( cd "$o" && printf '%s' "$json" | bash "$HOOKS/git-guard.sh" >/dev/null 2>&1 ); rc=$?
+  rm -rf "$t"; echo $rc
+}
+sexpect(){ local got; got="$(sguard "$2" "$3")"; [ "$got" = "$4" ] && ok "$1" || ko "$1" "$got" "$4"; }
+
+echo "git-guard — bypasses conhecidos: must BLOCK (exit 2):"
+sexpect "R10-1 commit -n"                      "git commit -n -m x"                              wt   2
+sexpect "commit -nm (cluster)"                 "git commit -nm x"                                wt   2
+sexpect "N9 commit --no-verif (abreviado)"     "git commit --no-verif -m x"                      wt   2
+sexpect "push --no-verify"                     "git push --no-verify origin feat/y"              wt   2
+sexpect "R10-2 push refspec para develop"      "git push origin feat/y:develop"                  wt   2
+sexpect "push HEAD:main"                       "git push origin HEAD:main"                       wt   2
+sexpect "push refs/heads/develop"              "git push origin feat/y:refs/heads/develop"       wt   2
+sexpect "push sem refspec em develop"          "git push"                                        main 2
+sexpect "R10-3 force-with-lease develop"       "git push --force-with-lease origin develop"      wt   2
+sexpect "R10-4 -c core.hooksPath"              "git -c core.hooksPath=/dev/null commit -m x"     wt   2
+sexpect "N1 push +refspec"                     "git push origin +develop"                        wt   2
+sexpect "N2 -C push --force develop"           "git -C REPO push --force origin develop"         out  2
+sexpect "N3 -C reset --hard"                   "git -C REPO reset --hard HEAD~1"                 out  2
+sexpect "N4 subshell cd + commit em develop"   "(cd REPO && git commit -m x)"                    out  2
+sexpect "N5 pushd + commit em develop"         "pushd REPO && git commit -m x"                   out  2
+sexpect "N6 cd; cd + commit em develop"        "cd WT && cd REPO && git commit -m x"             out  2
+sexpect "N7 GIT_DIR/GIT_WORK_TREE inline"      "GIT_DIR=REPO/.git GIT_WORK_TREE=REPO git commit -m x" out 2
+sexpect "N8 force-with-lease em master (product)" "git push --force-with-lease"                  prod 2
+sexpect "C1 cd + commit em develop"            "cd REPO && git commit -m x"                      out  2
+sexpect "C2 -C commit em develop"              "git -C REPO commit -m x"                         out  2
+sexpect "push --delete develop"                "git push origin --delete develop"                wt   2
+sexpect "push :develop (deleção)"              "git push origin :develop"                        wt   2
+sexpect "variável + -C commit em develop"      'D=REPO; git -C "$D" commit -m x'                 out  2
+sexpect "bash -c com commit em develop"        "bash -c 'cd REPO && git commit -m x'"            out  2
+sexpect "quebra de linha separa comandos"      $'git status\ngit commit -m x'                    main 2
+sexpect "reset --hard depois de aspas com ;"   'git commit -m "a; b" && git reset --hard'        wt   2
+sexpect "checkout develop && commit"           "git checkout develop && git commit -m x"         wt   2
+sexpect "pull sem --ff-only em develop"        "git pull origin develop"                         main 2
+sexpect "pull de outra branch em develop"      "git pull --ff-only origin feat/x"                main 2
+sexpect "pull de outra branch em master (product)" "git pull origin docs/x"                      prod 2
+sexpect "merge em master (product)"            "git merge docs/x"                                prod 2
+# achados da revisão independente (C001-1 a C001-8)
+sexpect "C001-1 separador entre aspas não corta" 'git commit -m ";" --no-verify'                 wt   2
+sexpect "C001-2 <<EOF entre aspas não é heredoc" $'echo \'<<EOF\'\ngit reset --hard\nEOF'         wt   2
+sexpect "C001-2 heredoc vazio"                 $'cat <<\'EOF\'\nEOF\ngit reset --hard\nEOF'       wt   2
+sexpect "C001-3 command -- git"                "command -- git commit -m x"                      main 2
+sexpect "C001-3 env -i git"                    "env -i git commit -m x"                          main 2
+sexpect "C001-3 if/then"                       "if true; then git commit -m x; fi"               main 2
+sexpect "C001-3 sudo -u usuário"               "sudo -u dev git commit -m x"                     main 2
+sexpect "C001-4 -c anexado (hooksPath)"        "git -ccore.hooksPath=/dev/null commit -m x"      wt   2
+sexpect "C001-4 -C anexado"                    "git -CREPO commit -m x"                          out  2
+sexpect "C001-5 push --force +: (matching)"    "git push --force origin +:"                      main 2
+sexpect "C001-5 push : (matching)"             "git push origin :"                               main 2
+sexpect "C001-6 push --del master (product)"   "git push --del origin master"                    prod 2
+sexpect "C001-7 --ff-only anulado por --no-ff" "git pull --ff-only --no-ff --no-rebase origin develop" main 2
+sexpect "pull --ff-only --rebase em develop"   "git pull --ff-only --rebase origin develop"      main 2
+sexpect "C001-8 checkout main && cd sub && commit" "git checkout main && cd sub && git commit -m x" wt 2
+sexpect "reset --har (abreviado)"              "git reset --har HEAD~1"                          wt   2
+
+echo "git-guard — falsos positivos conhecidos: must ALLOW (exit 0):"
+sexpect "FP1 grep da string --no-verify"       "grep -n -- '--no-verify' hooks/git-guard.sh"     out  0
+sexpect "FP2 push -f de branch com main no nome" "git push -f origin feat/main-menu"             wt   0
+sexpect "FP3 mensagem de commit cita a flag"   "git commit -m 'docs: nunca usar --no-verify'"    wt   0
+sexpect "mensagem de commit cita reset --hard" "git commit -m 'nao rodar git reset --hard'"      wt   0
+sexpect "FP4 push + rm -f main.log"            "git push -u origin feat/y && rm -f main.log"     wt   0
+sexpect "FP5 push -n (dry-run)"                "git push -n origin feat/y"                       wt   0
+sexpect "push --dry-run --force develop"       "git push --dry-run --force origin develop"       wt   0
+sexpect "merge -n (no-stat) em feature"        "git merge -n develop"                            wt   0
+sexpect "merge-base em develop (leitura)"      "git merge-base HEAD feat/x"                      main 0
+sexpect "merge --abort em develop"             "git merge --abort"                               main 0
+sexpect "C3 commit em master (product)"        "git commit -m x -- a.md"                         prod 0
+sexpect "C4 commit no worktree"                "git commit -m x"                                 wt   0
+sexpect "push em master (product)"             "git push origin master"                          prod 0
+sexpect "pull em master (product)"             "git pull --no-rebase origin master"              prod 0
+sexpect "pull --ff-only em develop"            "git pull --ff-only origin develop"               main 0
+sexpect "-C pull --ff-only em develop"         "git -C REPO pull --ff-only origin develop"       out  0
+sexpect "force-with-lease em feature"          "git push --force-with-lease origin feat/y"       wt   0
+sexpect "echo git commit (não é git)"          "echo git commit -m x"                            main 0
+sexpect "aspas com && git reset --hard dentro" 'git commit -m "a && git reset --hard"'           wt   0
+sexpect "heredoc com texto de git"             $'cat > /dev/null <<\'EOF\'\ngit reset --hard\nit\'s\nEOF' out 0
+sexpect "log --grep da flag"                   "git log --grep=--no-verify"                      main 0
+sexpect "commit -m com valor iniciado por -n"  "git commit -m -n"                                wt   0
+sexpect "-C com variável desconhecida (leitura)" 'git -C "$NAO_DEFINIDA_X" status'               out  0
+sexpect "C001-9 push --tags em develop"        "git push --tags"                                 main 0
+sexpect "C001-9 redirecionamento não é refspec" "git push origin HEAD:topic > main"              wt   0
+sexpect "2>&1 e pipe depois do git"            "git status 2>&1 | head -3"                       main 0
+sexpect "push : em master (product)"           "git push origin :"                               prod 0
+sexpect "heredoc python com aspas e git no corpo" $'python3 - <<\'EOF\'\nprint("git reset --hard; it\'s")\nEOF' out 0
+sexpect "mensagem via \$(cat <<EOF) cita reset" $'git commit -m "$(cat <<\'EOF\'\nnao usar git reset --hard\nEOF\n)"' wt 0
+
 # ---- qa-gate: decision logic with stubbed mvnw/npm ----
 qagate(){ # $1=projectdir -> exit code (PATH may be augmented by caller via $2)
   ( cd "$1" && CLAUDE_PROJECT_DIR="$1" PATH="${2:-$PATH}" bash "$HOOKS/qa-gate.sh" >/dev/null 2>&1 )
