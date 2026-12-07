@@ -219,6 +219,12 @@ tbad "nenhuma sem justificativa"              '**Iniciativa:** nenhuma'
 tbad "sem iniciativa mas com gaps"            '**Iniciativa:** nenhuma — manutenção de infraestrutura' '**Gaps:** GAP-001'
 tbad "origem inexistente"                     '**Iniciativa:** INI-01' '**Gaps:** GAP-001' '**Origem:** sumiu'
 tbad "filha com gap fora da origem"           '**Iniciativa:** INI-01' '**Gaps:** GAP-001, GAP-002' '**Origem:** pai'
+t="$(tfix)"; tchange "$t" pai '**Iniciativa:** INI-01' '**Gaps:** nenhum'; tchange "$t" alvo '**Iniciativa:** INI-01' '**Gaps:** GAP-001' '**Origem:** pai'
+qexpect "C009-1 filha com gap e origem sem gaps -> 1" "$(trace "$t")" 1; rm -rf "$t"
+t="$(tfix)"; tchange "$t" pai 'legado, sem campos'; tchange "$t" alvo '**Iniciativa:** INI-01' '**Gaps:** GAP-001' '**Origem:** pai'
+qexpect "C009-1 filha com gap e origem sem rastreabilidade -> 1" "$(trace "$t")" 1; rm -rf "$t"
+t="$(tfix)"; printf '| `GAP-001` | `INI-02` | y |\n' >> "$t/g5/G5-02 Matrix.md"
+qexpect "C009-2 gap em duas iniciativas no G5 -> 2" "$(trace "$t")" 2; rm -rf "$t"
 t="$(tfix)"; rm "$t/g5/G5-02 Matrix.md"
 qexpect "G5 ausente não é sucesso -> 2" "$(trace "$t")" 2; rm -rf "$t"
 
@@ -265,6 +271,10 @@ qexpect "fila vazia com pós-deploy pendente"                       "$(tq "$tqf"
 printf '# Tasks\n- [ ] 1.1 A\n## validacao pos-deploy\n- [ ] 2.1 B\n' > "$tqf"
 qexpect "título fora do padrão não vira seção (não esconde task)"  "$(tq "$tqf")" "0|1.1 A;2.1 B;"
 qexpect "arquivo ausente não é fila vazia -> 2"                    "$(tq /nao/existe/tasks.md | cut -d'|' -f1)" 2
+printf '# Tasks\n- [ ] **1.1** A\n- [ ] `1.2` B\n## Validação pós-deploy\n~~~md\n## Exemplo de saída\n~~~\n````\n```\n## Outro\n````\n- [ ] **3.1** Smoke\n' > "$tqf"
+qexpect "C010-1 título dentro de bloco ~~~ ou ```` não fecha a seção" "$(tq "$tqf" --task 3.1)" "3|post-deploy;"
+qexpect "C010-2 id em negrito é achado"                           "$(tq "$tqf" --task 1.1)" "0|implementation;"
+qexpect "C010-2 id entre crases é achado"                         "$(tq "$tqf" --task 1.2)" "0|implementation;"
 rm -f "$tqf"
 
 # ---- check-drift — Product e Brain antes de publicar (R10-ENG-011) ----
@@ -298,6 +308,9 @@ git -C "$t/product" commit -q -am local
 qexpect "commit local não publicado -> UNPUBLISHED"         "$(drift "$t" --change chg)" "1|UNPUBLISHED:product "
 got="$(python3 "$SCRIPTS/check-drift.py" --product "$t/product" --brain "$t/brain" 2>/dev/null | grep -c 'openspec/changes/chg/proposal.md')"
 qexpect "UNPUBLISHED lista os arquivos do commit pendente"  "$got" 1
+echo n > "$t/product/nota.txt"; git -C "$t/product" add nota.txt; git -C "$t/product" commit -q -m segundo
+got="$(python3 "$SCRIPTS/check-drift.py" --product "$t/product" --brain "$t/brain" 2>/dev/null | cut -f3 | sed 's/^[0-9a-f]* //' | sort | tr '\n' ';')"
+qexpect "C011-2 cada commit pendente com os seus arquivos" "$got" "t: local [openspec/changes/chg/proposal.md];t: segundo [nota.txt];"
 git -C "$t/product" push -q origin master
 git clone -q "$t/brain.git" "$t/outro"; git -C "$t/outro" config user.email o@o; git -C "$t/outro" config user.name o
 echo y > "$t/outro/nota.md"; git -C "$t/outro" add nota.md; git -C "$t/outro" commit -q -m alheio; git -C "$t/outro" push -q origin master

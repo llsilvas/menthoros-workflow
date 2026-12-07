@@ -88,8 +88,11 @@ resolved. Run `/menthoros-workflow:done <change-id>` again to record a validatio
    - Run the drift check again. Every `UNPUBLISHED` commit must be one you made in this session. A
      commit you do not recognise belongs to someone else: STOP and ask before pushing — never publish
      a third party's commit without authorization, and never rewrite it away.
-   - Commit by explicit path, then push `master` of `<workspace>/menthoros-product`.
-   - Read-back: `git ls-remote origin refs/heads/master` must equal `git rev-parse HEAD`. Exit `0` from
+   - Commit by explicit path. Then run the drift check **once more, after your commit**: another
+     session may have committed in between, and your commit now sits on top of theirs. Only when every
+     pending commit is yours, fix the approved SHA (`git rev-parse HEAD`) and push that SHA, not the
+     moving branch: `git -C <workspace>/menthoros-product push origin <sha>:refs/heads/master`.
+   - Read-back: `git ls-remote origin refs/heads/master` must equal the approved `<sha>`. Exit `0` from
      the push alone is not proof.
    - Only then the Brain (Kanban card), same three steps.
    - If the Product was published and the Brain was not (or the read-back fails), do not undo anything:

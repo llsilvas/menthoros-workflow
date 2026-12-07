@@ -61,8 +61,11 @@ def check_repo(name, repo):
                + ("" if behind else " — as duas pontas têm commit próprio ou o commit remoto não está aqui"))
         if behind or not known:
             return
-    pending = git(repo, "log", "--format=%h %an: %s", "--name-only", f"{sha}..HEAD" if known else "HEAD") or ""
-    for block in pending.split("\n\n"):
+    pending = git(repo, "log", "--format=%x00%h %an: %s", "--name-only", f"{sha}..HEAD" if known else "HEAD")
+    if pending is None:  # não saber o que está pendente não é o mesmo que não haver pendência
+        report("SYNC_FAILURE", name, f"{branch}: não foi possível listar os commits não publicados")
+        return
+    for block in pending.split("\0"):
         lines = [x for x in block.splitlines() if x]
         if lines:
             report("UNPUBLISHED", name, f"{lines[0]} [{', '.join(lines[1:])}]")

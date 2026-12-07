@@ -45,7 +45,11 @@ def load_g5(g5):
     if not registers or not matrices:
         unverifiable(f"G5-01 e G5-02 não encontrados em {g5}")
     initiatives = set(INI.findall(registers[0].read_text()))
-    gap_initiative = dict(GAP_ROW.findall(matrices[0].read_text()))
+    rows = set(GAP_ROW.findall(matrices[0].read_text()))
+    gap_initiative = dict(rows)
+    if len(gap_initiative) != len(rows):  # um gap pertence a UMA iniciativa; conflito não se escolhe
+        twice = sorted({g for g, _ in rows if sum(1 for x, _ in rows if x == g) > 1})
+        unverifiable(f"G5-02 associa o mesmo gap a mais de uma iniciativa: {', '.join(twice)}")
     if not initiatives or not gap_initiative:
         unverifiable(f"portfólio G5 em {g5} sem iniciativas ou sem matriz de gaps legível")
     return initiatives, gap_initiative
@@ -118,9 +122,12 @@ def validate(change_id, fields, changes, initiatives, gap_initiative):
         if parent_id not in changes:
             errors.append(f"change de origem inexistente: {parent_id}")
         else:
-            parent_gaps = declared(changes[parent_id][1])[1]
-            extra = sorted(own_gaps - parent_gaps) if parent_gaps else []
-            if extra:
+            parent_fields = changes[parent_id][1]
+            extra = sorted(own_gaps - declared(parent_fields)[1])
+            if extra and "Gaps" not in parent_fields:
+                errors.append(f"a origem {parent_id} não declara `**Gaps:**` — declare lá antes de "
+                              f"herdar {', '.join(extra)}")
+            elif extra:
                 errors.append(f"gaps fora da change de origem {parent_id}: {', '.join(extra)}")
     return errors
 
