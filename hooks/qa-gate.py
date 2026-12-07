@@ -17,8 +17,10 @@ Limites conhecidos:
   - repositório sem remoto `origin` não tem branch-base: só o que não foi commitado é considerado;
   - o cache identifica o código (base, diff e arquivos novos), não o ambiente: `.env` ignorado,
     dependências instaladas e o interior de submódulos não invalidam uma aprovação;
-  - worktree em HEAD destacado não é associado aos irmãos da change — só o repositório do `cwd`
-    é verificado; irmãos são casados pelo sufixo da branch (`<tipo>/<change-id>`);
+  - irmãos são casados pelo sufixo da branch (`<tipo>/<change-id>`) ou pelo nome do diretório
+    (`<repo>-<change-id>`); worktree em HEAD destacado e com outro padrão de nome fica de fora;
+  - Markdown na raiz e tudo em docs/, openspec/, .claude/, .github/, relatorios/ e logs/ não
+    dispara teste, mesmo que seja código (ex.: templates em docs/);
   - o prazo interno (QA_GATE_TIMEOUT, segundos) encerra o comando de teste, não os processos que
     ele tiver deixado.
 """
@@ -29,8 +31,9 @@ import subprocess
 import sys
 import time
 
-# Fora do escopo dos testes: documentação, specs e configuração de ferramenta.
-EXCLUDE = [":(exclude,glob)**/*.md"] + [
+# Fora do escopo dos testes: documentação, specs e configuração de ferramenta. Markdown só na
+# raiz: sob src/ ele é recurso de execução (prompts em resources/skills têm teste de contrato).
+EXCLUDE = [":(exclude,glob)*.md"] + [
     f":(exclude){d}" for d in ("docs", "openspec", ".claude", ".github", "relatorios", "logs")
 ]
 CACHE_FILE = "qa-gate-ok"
@@ -51,21 +54,24 @@ def git(directory, *args, binary=False):
 
 
 def candidates(cwd):
-    """Repositório do cwd e worktrees irmãos da mesma change (<tipo>/<change-id>)."""
+    """Repositório do cwd e worktrees irmãos da mesma change: mesma branch `<tipo>/<change-id>`
+    ou mesmo diretório `<repo>-<change-id>` — o nome do diretório vale também em HEAD destacado."""
     top = git(cwd, "rev-parse", "--show-toplevel")
     if not top:
         return []
     found = [top]
     parent = os.path.dirname(top)
     branch = git(top, "rev-parse", "--abbrev-ref", "HEAD") or ""
-    if os.path.basename(parent) == ".worktrees" and "/" in branch:
-        change = branch.split("/", 1)[1]
+    if os.path.basename(parent) == ".worktrees":
+        change = branch.split("/", 1)[1] if "/" in branch else None
+        suffix = os.path.basename(top).partition("-")[2]
         for name in sorted(os.listdir(parent)):
             other = os.path.join(parent, name)
             if other == top or git(other, "rev-parse", "--show-toplevel") != other:
                 continue
             other_branch = git(other, "rev-parse", "--abbrev-ref", "HEAD") or ""
-            if other_branch.split("/", 1)[-1] == change:
+            if (change and other_branch.split("/", 1)[-1] == change) or \
+                    (suffix and name.partition("-")[2] == suffix):
                 found.append(other)
     return found
 

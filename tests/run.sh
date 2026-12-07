@@ -228,6 +228,23 @@ qexpect "C002-8 sem origin: mesmo patch sobre HEAD B roda -> 2"  "$(qstop "$t" "
 qexpect "prazo interno estourado não é sucesso -> 1"            "$(QA_GATE_TIMEOUT=1 qstop "$t" "$w" lento)" 1
 rm -rf "$t"
 
+# Limites C002-5 e C002-7, verificados contra os repositórios reais.
+t="$(qws backend)"; w="$t/.worktrees/backend-chg"
+git -C "$w" revert --no-edit HEAD >/dev/null 2>&1   # árvore igual à da base: nada pendente
+qexpect "C002-7 fixture: sem alteração pendente -> 0"              "$(qstop "$t" "$w" ko)" 0
+mkdir -p "$w/src/main/resources/skills/x"; echo prompt > "$w/src/main/resources/skills/x/SKILL.md"
+qexpect "C002-7 Markdown sob src/ é recurso de execução -> 2"    "$(qstop "$t" "$w" ko)" 2
+rm -rf "$w/src/main"; echo nota > "$w/NOTAS.md"; mkdir -p "$w/docs"; echo x > "$w/docs/guia.md"
+qexpect "C002-7 Markdown na raiz e em docs/ não roda teste -> 0" "$(qstop "$t" "$w" ko)" 0
+rm -rf "$t"
+
+t="$(qws backend front)"
+git -C "$t/.worktrees/backend-chg" checkout -q --detach
+qexpect "C002-5 cwd em HEAD destacado ainda acha o irmão -> 2"   "$(qstop "$t" "$t/.worktrees/backend-chg" ok false ko)" 2
+git -C "$t/.worktrees/backend-chg" checkout -q feat/chg; git -C "$t/.worktrees/front-chg" checkout -q --detach
+qexpect "C002-5 irmão em HEAD destacado é verificado -> 2"       "$(qstop "$t" "$t/.worktrees/backend-chg" ok false ko)" 2
+rm -rf "$t"
+
 # ---- migration-guard: destructive Flyway DDL on Edit|Write|MultiEdit ----
 mguard(){ # $1=json $2=optional env assignment -> exit code
   if [ -n "${2:-}" ]; then
