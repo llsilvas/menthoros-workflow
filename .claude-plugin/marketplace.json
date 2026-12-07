@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "menthoros-workflow",
-      "description": "OpenSpec-first workflow: implement/qa/ship + reviewers + git guardrails (Spring backend and Vite frontend).",
+      "description": "OpenSpec-first workflow: change/implement/qa/pr/done + reviewers + git guardrails (Spring backend and Vite frontend).",
       "source": "./",
       "version": "1.10.0",
       "category": "development"

@@ -43,5 +43,5 @@ gate at all times — Codex first, DeepSeek only when Codex is down, never both 
 (Also reinforce with the native `/review` and `/security-review` if installed.)
 
 Consolidate a prioritized report (Critical / Important / Minor) with `file:line`, merging the Claude and Codex
-findings (dedupe; flag cross-model agreement). Do NOT merge (that is `/pr`).
+findings (dedupe; flag cross-model agreement). Do NOT merge (that is `/menthoros-workflow:pr`).
 Approve only if everything is green and there is no Critical finding. Follow the repo's `CLAUDE.md` for conventions and output language (PT-BR).

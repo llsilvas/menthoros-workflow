@@ -1,7 +1,7 @@
 {
   "name": "menthoros-workflow",
   "version": "1.10.0",
-  "description": "Menthoros OpenSpec-first dev workflow: /implement, /qa, /ship plus reviewers and git guardrails. Context-aware: detects backend (Spring) or frontend (Vite) from the cwd.",
+  "description": "Menthoros OpenSpec-first dev workflow: /menthoros-workflow:change, :implement, :qa, :pr, :done plus reviewers and git guardrails. Context-aware: detects backend (Spring) or frontend (Vite) from the cwd.",
   "author": {
     "name": "Menthoros"
   },

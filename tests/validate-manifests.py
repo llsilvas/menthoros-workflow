@@ -69,6 +69,52 @@ if market_doc is not None and plugin_version is not None:
         err(f"{market_path.relative_to(ROOT)}: version {entry.get('version')!r} does not match "
             f"plugin.json's {plugin_version!r}")
 
+# ---- reviewers: review depth must outrank injected brevity/simplicity modes (R10-ENG-013) ----
+# Session plugins inject terse-output and "smallest change" instructions into subagents too.
+# Without an explicit precedence section a reviewer may trim findings to comply. The section must
+# keep naming what cannot be reduced; a heading with an emptied body would defeat it.
+PRECEDENCE_HEADING = "## Review depth takes precedence"
+PRECEDENCE_TERMS = ["scope", "depth", "coverage", "evidence", "concrete cases", "security",
+                    "data-integrity", "adherence to the spec", "relevant finding", "this section wins"]
+agent_files = sorted((ROOT / "agents").glob("*.md"))
+if not agent_files:
+    err("agents/: no agent definitions found")
+for agent in agent_files:
+    text = agent.read_text()
+    rel = agent.relative_to(ROOT)
+    if PRECEDENCE_HEADING not in text:
+        err(f"{rel}: missing \"{PRECEDENCE_HEADING}\" section")
+        continue
+    section = " ".join(text.split(PRECEDENCE_HEADING, 1)[1].split("\n## ", 1)[0].split())
+    for term in PRECEDENCE_TERMS:
+        if term not in section:
+            err(f"{rel}: precedence section no longer mentions \"{term}\"")
+    # Reviewers stay on Sonnet until a controlled comparison says otherwise (R10-ENG-005).
+    if not re.search(r"^model: sonnet$", text, re.M):
+        err(f"{rel}: reviewer model must stay `sonnet` (R10-ENG-005)")
+
+# ---- command references must be namespaced (R10-ENG-004) ----
+# A bare `/implement` or `/qa` resolves to a homonymous user-level skill, not to this plugin:
+# plugin commands only own the short name when nothing else uses it. Docs that tell the user (or
+# the model) to run the short form send them to the wrong workflow.
+# Not covered on purpose: CHANGELOG.md (history) and hooks/ (messages handled with the hook itself).
+BARE_COMMAND = re.compile(r"(?<![\w./-])/(change|implement|qa|pr|done)(?![\w:/-])")
+for sample, bare in [
+    ("run /qa now", True), ("rode:/qa", True), ("(`/implement init <id>`)", True), ("see /done.", True),
+    ("/menthoros-workflow:qa", False), ("/pr-review-toolkit:review-pr", False), ("./qa-gate.sh", False),
+    ("commands/qa.md", False), ("proposal/PR/QA/done", False), ("https://x.dev/pr/1", False),
+    ("/qa:run", False), ("/implementation", False),
+]:
+    if bool(BARE_COMMAND.search(sample)) != bare:
+        err(f"BARE_COMMAND self-check failed for {sample!r} (expected bare={bare})")
+doc_files = sorted((ROOT / "commands").glob("*.md")) + sorted((ROOT / "agents").glob("*.md"))
+doc_files += [ROOT / "README.md", plugin_path]
+for doc in doc_files:
+    for lineno, line in enumerate(doc.read_text().splitlines(), 1):
+        for m in BARE_COMMAND.finditer(line):
+            err(f"{doc.relative_to(ROOT)}:{lineno}: bare command `{m.group(0)}` — "
+                f"write `/menthoros-workflow:{m.group(1)}`")
+
 if errors:
     for e in errors:
         print(f"[validate-manifests] {e}", file=sys.stderr)

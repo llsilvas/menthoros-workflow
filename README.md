@@ -7,8 +7,8 @@ and the quality gate detect whether the cwd is backend (Spring, `pom.xml`) or fr
 > produces (commits, code comments, responses) follows each repo's `CLAUDE.md`, which mandates **PT-BR**.
 
 ## Contents
-- **Commands:** `/change` (classify + **decompose** keep-vs-split when Size ≥ M), `/implement` (`init` → DoR + plan, `<id> <task>` TDD, `run [--step]` autopilot), `/qa` (Claude reviewers + **cross-model Codex pass, DeepSeek fallback**), `/pr` (opens a PR — no local merge), `/done` (post-merge: archive + SPRINTS + cleanup).
-- **Subagents:** `spec-reviewer` (Definition-of-Ready gate, used in `/implement init`), `product-reviewer` (coach-centered product lens, in `/change`), `code-reviewer`, `security-reviewer`, `clean-code-reviewer` (SOLID/patterns), `frontend-reviewer`.
+- **Commands:** `/menthoros-workflow:change` (classify + **decompose** keep-vs-split when Size ≥ M), `/menthoros-workflow:implement` (`init` → DoR + plan, `<id> <task>` TDD, `run [--step]` autopilot), `/menthoros-workflow:qa` (Claude reviewers + **cross-model Codex pass, DeepSeek fallback**), `/menthoros-workflow:pr` (opens a PR — no local merge), `/menthoros-workflow:done` (post-merge: archive + SPRINTS + cleanup).
+- **Subagents:** `spec-reviewer` (Definition-of-Ready gate, used in `/menthoros-workflow:implement init`), `product-reviewer` (coach-centered product lens, in `/menthoros-workflow:change`), `code-reviewer`, `security-reviewer`, `clean-code-reviewer` (SOLID/patterns), `frontend-reviewer`.
 
 > **Model strategy — tiered review (reliability × cost).** Code review has asymmetric cost (a bug that slips
 > through costs far more than the review), so the model tier follows task type × consequence, not a global dial.
@@ -17,9 +17,9 @@ and the quality gate detect whether the cwd is backend (Spring, `pom.xml`) or fr
 > *target*, not the live config, until it's re-applied.
 > - **Haiku — loop / checklist (cheap), target:** `frontend-reviewer`, `spec-reviewer`, `clean-code-reviewer`.
 > - **Sonnet — judgment / consequence:** `security-reviewer` (authz / tenant isolation / OWASP),
->   `code-reviewer` (N+1, multi-tenancy, JPA) and `product-reviewer` (value / coach lens, in `/change`).
+>   `code-reviewer` (N+1, multi-tenancy, JPA) and `product-reviewer` (value / coach lens, in `/menthoros-workflow:change`).
 >   Never Opus — Sonnet is the ceiling here.
-> - **Codex — cross-model at the gate:** an independent pass in `/qa` and `/implement init`
+> - **Codex — cross-model at the gate:** an independent pass in `/menthoros-workflow:qa` and `/menthoros-workflow:implement init`
 >   (`/codex:review`, plus `/codex:adversarial-review` on Full/high-risk) — runs on the OpenAI account,
 >   **outside the Claude budget**. Claude+Codex agreement is the strong signal.
 > - **DeepSeek — Codex fallback:** `scripts/deepseek-review.sh review|adversarial` — only runs when
@@ -48,7 +48,7 @@ The hooks are the plugin's value — so they have a dependency-free regression s
 bash tests/run.sh   # exit 0 = all green
 ```
 
-Covers the `git-guard` block/allow matrix (commit on develop, force-push, reset --hard, --no-verify; vs. merge --no-ff, feature commits, non-git), the `qa-gate` decision logic (skip when `src/` unchanged; backend vs frontend detection; failure -> exit 2) using stubbed `mvnw`/`npm`, `deepseek-review.sh` argument/preflight validation, and `tests/validate-manifests.py` — a **regression guard for the exact 1.8.2 failure**: when `hooks.json` isn't wrapped in a top-level `"hooks"` key (or `plugin.json`/`marketplace.json` versions drift apart), the plugin fails to load and `/implement`/`/qa`/`/pr`/`/done` silently fall through to any globally-installed skill of the same name (e.g. `mattpocock/skills`' generic `implement`/`qa`) instead of erroring. Wired into CI.
+Covers the `git-guard` block/allow matrix (commit on develop, force-push, reset --hard, --no-verify; vs. merge --no-ff, feature commits, non-git), the `qa-gate` decision logic (skip when `src/` unchanged; backend vs frontend detection; failure -> exit 2) using stubbed `mvnw`/`npm`, `deepseek-review.sh` argument/preflight validation, and `tests/validate-manifests.py` — a **regression guard for the exact 1.8.2 failure**: when `hooks.json` isn't wrapped in a top-level `"hooks"` key (or `plugin.json`/`marketplace.json` versions drift apart), the plugin fails to load and the short command names (`implement`, `qa`, `pr`, `done`) silently fall through to any globally-installed skill of the same name (e.g. `mattpocock/skills`' generic `implement`/`qa`) instead of erroring. Wired into CI.
 
 ## What `git-guard` is and is not
 `hooks/git-guard.py` is local accident prevention, not a security boundary: what reaches
@@ -73,3 +73,19 @@ ignores quoting.
 When installing the plugin, remove the duplicated `.claude/` files in each repo so the hooks do not run
 twice: `commands/{implement,qa,ship}.md`, `agents/*`, `hooks/{git-guard,qa-gate}.sh` and the `"hooks"`
 block in `.claude/settings.json` (keep `enabledPlugins`, `mcpServers`, `permissions`).
+
+## Command names
+Always invoke the namespaced form: `/menthoros-workflow:change`, `:implement`, `:qa`, `:pr`, `:done`.
+A plugin command only owns its short name when nothing else uses it, and a user-level skill called
+`implement` or `qa` wins: typing the short form then runs that skill, with no warning.
+
+To make the collision fail loudly in a workspace, add to its `.claude/settings.local.json`:
+
+```json
+{ "skillOverrides": { "implement": "off", "qa": "off" } }
+```
+
+The short form then answers `Skill "implement" is disabled via skillOverrides`. It does **not**
+redirect to this plugin, and the user-level skills stay installed for every other project.
+`tests/validate-manifests.py` fails on any short-form reference in `commands/`, `agents/` or this
+file.
