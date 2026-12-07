@@ -222,6 +222,51 @@ tbad "filha com gap fora da origem"           '**Iniciativa:** INI-01' '**Gaps:*
 t="$(tfix)"; rm "$t/g5/G5-02 Matrix.md"
 qexpect "G5 ausente não é sucesso -> 2" "$(trace "$t")" 2; rm -rf "$t"
 
+# ---- task-queue — pós-deploy fora da fila de implementação (R10-ENG-010) ----
+echo "task-queue — validação pós-deploy fora da fila:"
+tq(){ # $1=arquivo, resto=args -> "<exit>|<stdout em uma linha>"
+  local f="$1" out rc; shift
+  out="$(python3 "$SCRIPTS/task-queue.py" "$f" "$@" 2>/dev/null | tr '\n' ';')"; rc=${PIPESTATUS[0]}
+  echo "$rc|$out"
+}
+tqf="$(mktemp)"
+cat > "$tqf" <<'TASKS'
+# Tasks
+
+## 1. Backend
+- [x] 1.1 Criar endpoint
+- [ ] 1.2 Validar entrada
+  - verify: ./mvnw clean test
+
+```
+- [ ] 9.9 exemplo dentro de bloco de código
+```
+
+## Validação pós-deploy
+- [ ] 3.1 Smoke em testes — critério CA1, ambiente testes, componente backend
+### Produção
+- [ ] 3.2 Medir métrica em produção
+- [x] 3.3 Conferir log
+
+## 2. Frontend
+* [ ] 2.1 Tela
+TASKS
+qexpect "fila de implementação ignora pós-deploy e bloco de código" "$(tq "$tqf")" "0|1.2 Validar entrada;2.1 Tela;"
+qexpect "--post-deploy lista só os pendentes da seção"             "$(tq "$tqf" --post-deploy)" "0|3.1 Smoke em testes — critério CA1, ambiente testes, componente backend;3.2 Medir métrica em produção;"
+qexpect "--summary conta os dois lados"                            "$(tq "$tqf" --summary)" "0|impl_pending=2 impl_total=3 post_pending=2 post_total=3;"
+qexpect "--ready com task de implementação aberta -> 1"            "$(tq "$tqf" --ready | cut -d'|' -f1)" 1
+qexpect "--task de implementação -> 0"                             "$(tq "$tqf" --task 1.2)" "0|implementation;"
+qexpect "--task de pós-deploy -> 3 (não entra em /implement)"      "$(tq "$tqf" --task 3.2)" "3|post-deploy;"
+qexpect "--task inexistente -> 1"                                  "$(tq "$tqf" --task 7.7 | cut -d'|' -f1)" 1
+qexpect "--task não casa prefixo (1.2 não é 1.20)"                 "$(tq "$tqf" --task 1 | cut -d'|' -f1)" 1
+sed -i '' -e 's/- \[ \] 1.2/- [x] 1.2/' -e 's/\* \[ \] 2.1/* [x] 2.1/' "$tqf"
+qexpect "--ready só com pós-deploy pendente -> 0"                  "$(tq "$tqf" --ready | cut -d'|' -f1)" 0
+qexpect "fila vazia com pós-deploy pendente"                       "$(tq "$tqf")" "0|"
+printf '# Tasks\n- [ ] 1.1 A\n## validacao pos-deploy\n- [ ] 2.1 B\n' > "$tqf"
+qexpect "título fora do padrão não vira seção (não esconde task)"  "$(tq "$tqf")" "0|1.1 A;2.1 B;"
+qexpect "arquivo ausente não é fila vazia -> 2"                    "$(tq /nao/existe/tasks.md | cut -d'|' -f1)" 2
+rm -f "$tqf"
+
 # ---- plugin manifest — must be loadable (regression guard for the 1.8.2 fallback bug) ----
 echo "plugin manifest — must be valid & loadable:"
 python3 "$(dirname "$0")/validate-manifests.py" >/dev/null 2>&1

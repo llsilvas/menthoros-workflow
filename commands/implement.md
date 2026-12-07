@@ -77,12 +77,18 @@ genuinely ambiguous):
 6. **Plan (refine `tasks.md` against the real code):** read `design.md` + `tasks.md` + the actual repo;
    refine the change's `tasks.md` into a concrete execution plan — real sequence/dependencies + a
    `verify:` line per task (how to know it worked). Keep `tasks.md` as the single source (no separate plan file).
+   Anything that can only run after the merge or the deploy (smoke in an environment, a metric
+   measurement, a production check) goes under the final section `## Validação pós-deploy` — exact
+   title — and stays there: never move such an item into the implementation tasks to "finish" it.
 7. Report the branch, the base commit, the worktree path, and that the plan is ready for `run`.
 
 ## Mode B — `<change-id> <task-id>` (implement ONE task with TDD)
 
 1. Read the repo's `CLAUDE.md` and the OpenSpec change.
-2. One task at a time, in scope.
+2. One task at a time, in scope. First classify it: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/task-queue.py" <tasks.md> --task <task-id>`.
+   Exit `3` (`post-deploy`): STOP — that item is a post-deploy validation, not implementation work; it is
+   recorded by `/menthoros-workflow:done`, with evidence from the environment. Exit `1`: the task does
+   not exist — STOP and show the queue. Exit `2`: `tasks.md` unreadable — STOP.
 3. Follow the repo Standards (controller/DTO/service/multi-tenancy on backend; hooks/tokens/generated-client on frontend).
 4. **TDD red -> green -> refactor:**
    - **Backend:** write the test first (JUnit 5 / Mockito / AssertJ; `springboot-tdd` skill); validate `./mvnw clean test`.
@@ -103,7 +109,11 @@ Work the change's `tasks.md` top to bottom, autonomously, on the already-created
    find its path in `git worktree list` and `cd` into it (no `EnterWorktree` — see Mode A, step 4). If the
    branch has no worktree, STOP and tell the user to run `/menthoros-workflow:implement init <change-id>`; never `checkout`
    it in the main directory.
-2. Read `tasks.md` and build an ordered queue of the **unchecked** (`[ ]`) tasks. Mirror the queue with TodoWrite so progress is visible.
+2. Build the queue with `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/task-queue.py" <tasks.md>` — the unchecked (`[ ]`) implementation
+   tasks, in order. That output **is** the queue, in every entry path: a fresh `run`, a resumed `run`,
+   and `--step`. Items under `## Validação pós-deploy` are never in it: do not implement, simulate or
+   mark them here. Exit `2` (unreadable `tasks.md`) is not an empty queue — STOP. Mirror the queue with
+   TodoWrite so progress is visible.
 3. For each task, in order:
    - **If it needs a human decision** — a product/scope call, an external dependency to confirm, anything phrased "decidir/confirmar", branch creation, or a destructive op — **PAUSE and ask**. Never guess.
    - Otherwise implement it with the **Mode B TDD flow** and the repo Standards.
@@ -111,6 +121,8 @@ Work the change's `tasks.md` top to bottom, autonomously, on the already-created
    - On success: mark the task `[x]` in `tasks.md` and **commit per logical section** (Conventional Commits in PT-BR, on the change's branch) as a checkpoint.
 4. When the queue is done, run the **quality gate** (`/menthoros-workflow:qa`): delegate `code-reviewer` + `security-reviewer` (backend) or `frontend-reviewer` (frontend), plus `clean-code-reviewer`, in parallel; consolidate a prioritized report.
 5. **STOP before shipping.** Do NOT merge or push to `develop`. Report the final status (tasks done/blocked, QA findings) and tell the user to run `/menthoros-workflow:pr <change-id>` (explicit confirmation required; the git-guard hook blocks direct writes to `develop` anyway).
+   An empty queue means the engineering is complete, not the change: list what
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/task-queue.py" <tasks.md> --post-deploy` still shows as pending validation after the deploy.
 
 **Supervision — `--step`:** when called as `run <change-id> --step`, **pause for the user's confirmation at the end of each logical section** (right after its checkpoint commit) before starting the next — supervised autopilot. Without `--step`, run the whole queue and stop only on the semantic gates above (test failure, human-decision task, pre-ship). This is per **section**, never per task — per-task confirmation would just be Mode B with extra steps.
 
