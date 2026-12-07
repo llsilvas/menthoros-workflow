@@ -50,6 +50,25 @@ bash tests/run.sh   # exit 0 = all green
 
 Covers the `git-guard` block/allow matrix (commit on develop, force-push, reset --hard, --no-verify; vs. merge --no-ff, feature commits, non-git), the `qa-gate` decision logic (skip when `src/` unchanged; backend vs frontend detection; failure -> exit 2) using stubbed `mvnw`/`npm`, `deepseek-review.sh` argument/preflight validation, and `tests/validate-manifests.py` — a **regression guard for the exact 1.8.2 failure**: when `hooks.json` isn't wrapped in a top-level `"hooks"` key (or `plugin.json`/`marketplace.json` versions drift apart), the plugin fails to load and the short command names (`implement`, `qa`, `pr`, `done`) silently fall through to any globally-installed skill of the same name (e.g. `mattpocock/skills`' generic `implement`/`qa`) instead of erroring. Wired into CI.
 
+## What `git-guard` is and is not
+`hooks/git-guard.py` is local accident prevention, not a security boundary: what reaches
+`develop`/`main` is decided by branch protection on the server. It splits the command into
+segments (quote-aware), and judges each `git` by subcommand, arguments and the repository it
+actually runs in (`cd`, `pushd`, `git -C`, inline `GIT_DIR`/`GIT_WORK_TREE`, variables assigned in
+the same command, `bash -c`).
+
+It blocks: commit on `develop`/`main` (and `master` outside the master-only repos); hook bypass
+(`--no-verify`, `commit -n`, `-c core.hooksPath`); `reset --hard`; push that forces, deletes or
+targets a protected branch (`+ref`, `src:develop`, `--force-with-lease`); local `merge` into a
+protected branch; `pull` on `develop`/`main` without `--ff-only`, or bringing another branch into
+a protected one; branch switch in the main worktree of a repo that has `develop`. `push -n` is a
+dry run and `merge -n` is no-stat: neither is blocked.
+
+Not covered, by design (it is not a shell interpreter): git/shell aliases and scripts that call
+git; `export GIT_DIR`; directories, subcommands or refs that come from `$(...)` or globs; push
+destinations set only by configuration. Unbalanced quotes fall back to a degraded split that
+ignores quoting.
+
 ## Migration note
 When installing the plugin, remove the duplicated `.claude/` files in each repo so the hooks do not run
 twice: `commands/{implement,qa,ship}.md`, `agents/*`, `hooks/{git-guard,qa-gate}.sh` and the `"hooks"`
