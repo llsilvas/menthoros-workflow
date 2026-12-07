@@ -22,9 +22,10 @@ and the quality gate detect whether the cwd is backend (Spring, `pom.xml`) or fr
 > - **Codex — cross-model at the gate:** an independent pass in `/menthoros-workflow:qa` and `/menthoros-workflow:implement init`
 >   (`/codex:review`, plus `/codex:adversarial-review` on Full/high-risk) — runs on the OpenAI account,
 >   **outside the Claude budget**. Claude+Codex agreement is the strong signal.
-> - **DeepSeek — Codex fallback:** `scripts/deepseek-review.sh review|adversarial` — only runs when
->   Codex/`codex exec` is unreachable, so the gate always has a second model. Needs `DEEPSEEK_API_KEY`
->   (see `.env.example`). Same verification discipline as Codex: verdict + word cap, check findings against
+> - **DeepSeek — Codex fallback:** `scripts/deepseek-review.sh review|adversarial|spec` — only runs when
+>   Codex/`codex exec` is unreachable, so the gate always has a second model (`spec` reviews the change's
+>   spec files at `init`, before a diff exists). Needs `DEEPSEEK_API_KEY` in the environment or in a `.env`
+>   at or above the cwd — `<workspace>/.env`, outside every repo, is the place. Same verification discipline as Codex: verdict + word cap, check findings against
 >   the code before accepting. Planned next: also run it in parallel with the loop/checklist reviewers for
 >   a few cycles to validate quality before actually moving `frontend-reviewer`/`spec-reviewer`/
 >   `clean-code-reviewer` off Claude.

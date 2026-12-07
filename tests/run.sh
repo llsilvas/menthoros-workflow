@@ -395,6 +395,18 @@ qexpect "unknown mode -> usage error"  "$(dsreview bogus)"                      
 qexpect "unknown flag -> usage error"  "$(dsreview review --nope x)"                    64
 qexpect "missing cwd -> not found"     "$(dsreview review --cwd /no/such/dir)"          66
 d="$(mktemp -d)"; qexpect "no API key, no .env -> missing key" "$(dsreview review --cwd "$d")" 69; rm -rf "$d"
+# R10-ENG-016: um .env sem a chave não encerra a busca — a chave do .env de cima é achada (65 = passou
+# da checagem de chave e parou por falta de diff; 69 seria "chave não encontrada").
+d="$(mktemp -d)"; mkdir -p "$d/repo"; echo 'OUTRA=1' > "$d/repo/.env"; echo 'DEEPSEEK_API_KEY="k"' > "$d/.env"
+qexpect "key only in upper .env -> found"   "$(dsreview review --cwd "$d/repo")"           65
+qexpect "inner .env without key, no upper -> missing key" "$(rm "$d/.env"; dsreview review --cwd "$d/repo")" 69
+# R10-ENG-015: modo spec lê arquivos em vez de diff; sem insumo a saída não é 0.
+echo 'DEEPSEEK_API_KEY=k' > "$d/.env"
+qexpect "spec without path -> nothing to review"  "$(dsreview spec --cwd "$d/repo")"        65
+qexpect "spec with empty dir -> nothing to review" "$(dsreview spec . --cwd "$d/repo")"      65
+qexpect "spec flag typo -> usage error"      "$(dsreview spec --nope --cwd "$d/repo")"      64
+qexpect "path outside spec mode -> usage error" "$(dsreview review x --cwd "$d/repo")"      64
+rm -rf "$d"
 
 # ---- check-traceability: Iniciativa -> Change (R10-ENG-009) ----
 # Portfólio G5 mínimo: INI-01 (GAP-001, GAP-002) e INI-02 (GAP-003). Cada caso monta um OpenSpec.

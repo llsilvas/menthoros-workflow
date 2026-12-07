@@ -41,9 +41,13 @@ genuinely ambiguous):
    claim per review has been wrong so far, and accepting it would have written a false rationale into the
    repo permanently.
 
-   **Codex unreachable — DeepSeek fallback.** If Codex is not reachable at all (CLI missing/unauthenticated),
-   run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/deepseek-review.sh" adversarial --base develop --cwd <repo>`
-   instead of skipping the pass — needs `DEEPSEEK_API_KEY` in the environment or a `.env` above the repo.
+   **Codex unreachable — DeepSeek fallback.** If Codex is not reachable at all (CLI missing/unauthenticated,
+   or the account hit its usage limit), run
+   `bash "${CLAUDE_PLUGIN_ROOT}/scripts/deepseek-review.sh" spec <path-to-change-dir>` instead of skipping
+   the pass (`spec`, not `adversarial`: there is no branch or diff yet at `init`) — needs `DEEPSEEK_API_KEY`
+   in the environment or in a `.env` at or above the cwd (`<workspace>/.env` serves every repo and worktree).
+   A non-zero exit means the pass did **not** run (65 = nothing to review, 69 = no key): report it, do not
+   count it as done.
    Same verification discipline as the Codex pass: verdict + word cap, check every finding against the code.
 3. Clean tree: if there are uncommitted changes, STOP and warn.
 4. **Worktree da change — nunca checkout no diretório principal.** HEAD é do diretório, não da sessão:
