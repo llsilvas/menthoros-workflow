@@ -65,14 +65,20 @@ resolved. Run `/menthoros-workflow:done <change-id>` again to record a validatio
      - critério: <...> · evidência esperada: <...> · referência: <issue, decisão ou nota>
    ```
 
-   Then:
-   - `post_pending=0` (or no section): archive — `openspec archive <change-id>` (or move to
-     `changes/archive/YYYY-MM/YYYY-MM-DD-<change-id>/`).
-   - `post_pending>0`: **do not archive.** The change stays in `changes/`, and its Kanban card stays in
-     **📦 Mergeado — aguardando arquivamento** with the state and the next deadline in its description
-     (no new column). Steps 3–4 still run: the engineering is done.
-3. Update the change's line in `openspec/SPRINTS.md` (mark done / move; with validation pending, note
-   the state instead of marking it done).
+   Then decide the archive with `task-queue.py <tasks.md> --archivable` — not by reading the file:
+   - exit `0` (nothing open, or no post-deploy section): archive — `openspec archive <change-id>` (or
+     move to `changes/archive/YYYY-MM/YYYY-MM-DD-<change-id>/`).
+   - exit `1`: **do not archive.** Engineering done and validation owed are two facts, and the archive
+     is where the second one would be lost: the change stays in `changes/`, and its Kanban card stays in
+     **📦 Mergeado — aguardando arquivamento** with the state, the open items and the next deadline in
+     its description (no new column). Never write "concluída" for it — write "engenharia concluída ·
+     validação pendente". Steps 3–4 still run: branch and worktree cleanup belong to the engineering.
+   - exit `2`: `tasks.md` unreadable — STOP.
+   A deferred item is still an open item: deferring changes the deadline, not the state. The only ways
+   out of `VALIDATION_PENDING` are a recorded result or the user explicitly removing the item from
+   `tasks.md` with the reason written in its place.
+3. Update the change's line in `openspec/SPRINTS.md` (mark done / move; with validation pending, write
+   the state and the deadline instead of marking it done).
 4. Clean up locally, **without checkout** (the main directory is already on `develop`, and the `git-guard`
    blocks branch switches there). First `cd` out of the change's worktree — to the main directory — if the
    session is in it. Then:

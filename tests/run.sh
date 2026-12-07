@@ -265,7 +265,12 @@ qexpect "--task de implementação -> 0"                             "$(tq "$tqf
 qexpect "--task de pós-deploy -> 3 (não entra em /implement)"      "$(tq "$tqf" --task 3.2)" "3|post-deploy;"
 qexpect "--task inexistente -> 1"                                  "$(tq "$tqf" --task 7.7 | cut -d'|' -f1)" 1
 qexpect "--task não casa prefixo (1.2 não é 1.20)"                 "$(tq "$tqf" --task 1 | cut -d'|' -f1)" 1
+qexpect "--archivable com implementação aberta -> 1"                "$(tq "$tqf" --archivable | cut -d'|' -f1)" 1
 sed -i '' -e 's/- \[ \] 1.2/- [x] 1.2/' -e 's/\* \[ \] 2.1/* [x] 2.1/' "$tqf"
+qexpect "--archivable com validação pós-deploy pendente -> 1"      "$(tq "$tqf" --archivable)" "1|validação pós-deploy pendente: 2;"
+sed -i '' -e 's/- \[ \] 3.1/- [x] 3.1/' -e 's/- \[ \] 3.2/- [x] 3.2/' "$tqf"
+qexpect "--archivable com tudo resolvido -> 0"                     "$(tq "$tqf" --archivable)" "0|"
+sed -i '' -e 's/- \[x\] 3.1/- [ ] 3.1/' -e 's/- \[x\] 3.2/- [ ] 3.2/' "$tqf"
 qexpect "--ready só com pós-deploy pendente -> 0"                  "$(tq "$tqf" --ready | cut -d'|' -f1)" 0
 qexpect "fila vazia com pós-deploy pendente"                       "$(tq "$tqf")" "0|"
 printf '# Tasks\n- [ ] 1.1 A\n## validacao pos-deploy\n- [ ] 2.1 B\n' > "$tqf"

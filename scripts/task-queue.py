@@ -9,6 +9,7 @@ pré-condição de /pr. Qualquer outro título é implementação: errar o títu
   task-queue.py <tasks.md> --summary       contagem dos dois lados
   task-queue.py <tasks.md> --ready         exit 1 se sobra task de implementação
   task-queue.py <tasks.md> --task <id>     implementation (0) | post-deploy (3) | ausente (1)
+  task-queue.py <tasks.md> --archivable    exit 1 se sobra implementação OU validação pós-deploy
 
 Exit 2: tasks.md ilegível — nunca tratar como fila vazia.
 """
@@ -71,6 +72,13 @@ def main(argv):
         for t in pending:
             print(t)
         return 1 if pending else 0
+    if mode == "--archivable":
+        open_impl, open_post = sum(not d for d, _ in impl), sum(not d for d, _ in post)
+        if open_impl:
+            print(f"implementação pendente: {open_impl}")
+        if open_post:
+            print(f"validação pós-deploy pendente: {open_post}")
+        return 1 if open_impl or open_post else 0
     if mode == "--task" and len(argv) > 3:
         for p, _, t in items:
             if t.split()[0].strip("*_`").rstrip(".:") == argv[3]:  # `**1.2**` e `1.2` são a mesma task
