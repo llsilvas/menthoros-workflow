@@ -5,7 +5,7 @@ description: |
 
   Centers the product's primary persona and North Star (read them from the product context:
   openspec/config.yaml or a PRODUCT.md). For Menthoros: the COACH (treinador) and optimizing their routine.
-  Use on Full-track changes in /change. e.g.: "product review this spec", "does this help the coach?".
+  Use on Full-track changes in /menthoros-workflow:change. e.g.: "product review this spec", "does this help the coach?".
 tools: [Read, Grep, Glob]
 model: sonnet
 ---
