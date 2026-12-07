@@ -14,13 +14,20 @@ branch-base do repositório (origin/HEAD): commits de checkpoint, staged, unstag
 Limites conhecidos:
   - sessão que edita um worktree por caminho absoluto sem entrar nele (`cd`) não é coberta;
   - o backend roda `./mvnw -q test`; o CI roda `verify` (inclui os testes de integração);
-  - repositório sem remoto `origin` não tem branch-base: só o que não foi commitado é considerado.
+  - repositório sem remoto `origin` não tem branch-base: só o que não foi commitado é considerado;
+  - o cache identifica o código (base, diff e arquivos novos), não o ambiente: `.env` ignorado,
+    dependências instaladas e o interior de submódulos não invalidam uma aprovação;
+  - worktree em HEAD destacado não é associado aos irmãos da change — só o repositório do `cwd`
+    é verificado; irmãos são casados pelo sufixo da branch (`<tipo>/<change-id>`);
+  - o prazo interno (QA_GATE_TIMEOUT, segundos) encerra o comando de teste, não os processos que
+    ele tiver deixado.
 """
 import hashlib
 import json
 import os
 import subprocess
 import sys
+import time
 
 # Fora do escopo dos testes: documentação, specs e configuração de ferramenta.
 EXCLUDE = [":(exclude,glob)**/*.md"] + [
@@ -28,6 +35,8 @@ EXCLUDE = [":(exclude,glob)**/*.md"] + [
 ]
 CACHE_FILE = "qa-gate-ok"
 CACHE_KEEP = 50
+# Abaixo do timeout do hook (hooks.json): estourar aqui vira exit 1 explícito, não um cancelamento mudo.
+DEADLINE = time.monotonic() + int(os.environ.get("QA_GATE_TIMEOUT", "1100"))
 
 
 def note(msg):
@@ -80,24 +89,30 @@ def fork_point(top):
 
 
 def relevant_state(top, since):
-    """(diff binário desde `since` até a árvore de trabalho, arquivos novos) — só o que é testável."""
-    diff = git(top, "diff", since or "HEAD", "--binary", "--", ".", *EXCLUDE, binary=True) or b""
-    untracked = git(top, "ls-files", "--others", "--exclude-standard", "--", ".", *EXCLUDE) or ""
-    return diff, sorted(untracked.splitlines())
+    """(diff binário desde `since` até a árvore de trabalho, arquivos novos) — só o que é testável.
+    None quando o git falha: erro não é o mesmo que 'nada mudou'."""
+    diff = git(top, "diff", since or "HEAD", "--binary", "--", ".", *EXCLUDE, binary=True)
+    # -z: sem ele o git devolve nome não-ASCII entre aspas e escapado, e o arquivo não é achado
+    untracked = git(top, "ls-files", "-z", "--others", "--exclude-standard", "--", ".", *EXCLUDE,
+                    binary=True)
+    if diff is None or untracked is None:
+        return None
+    return diff, sorted(x for x in untracked.split(b"\0") if x)
 
 
-def state_key(top, kind, commands, diff, untracked):
+def state_key(top, kind, commands, since, diff, untracked):
+    """Identidade do código testado, ou None se algum arquivo novo não pôde ser lido (sem cache)."""
     h = hashlib.sha256()
-    for part in (top, kind, repr(commands)):
+    for part in (top, kind, repr(commands), since or ""):  # a base entra: mesmo patch, outra árvore
         h.update(part.encode() + b"\0")
     h.update(diff)
     for path in untracked:
-        h.update(b"\0" + path.encode() + b"\0")
+        h.update(b"\0" + path + b"\0")
         try:
-            with open(os.path.join(top, path), "rb") as f:
+            with open(os.path.join(os.fsencode(top), path), "rb") as f:
                 h.update(f.read())
         except OSError:
-            pass
+            return None
     return h.hexdigest()
 
 
@@ -138,17 +153,27 @@ def main():
             unknown = True
             note(f"{top}: branch-base indisponível (origin/HEAD ausente) — commits da branch não "
                  f"foram considerados. Rode `git remote set-head origin --auto`.")
-        diff, untracked = relevant_state(top, since)
-        if not diff and not untracked:
+        state = relevant_state(top, since)
+        if state is None:
+            unknown = True
+            note(f"{top}: o git não informou o que mudou — nada verificado neste repositório.")
             continue
-        key = state_key(top, kind, commands, diff, untracked)
+        if not any(state):
+            continue
+        key = state_key(top, kind, commands, since, *state)
         cache = cache_path(top)
         verified = cache_read(cache)
-        if key in verified:
+        if key and key in verified:
             continue
         for command in commands:
             note(f"{kind}: {' '.join(command)} ({top})")
-            if subprocess.run(command, cwd=top, stdout=sys.stderr).returncode != 0:
+            try:
+                rc = subprocess.run(command, cwd=top, stdout=sys.stderr,
+                                    timeout=max(DEADLINE - time.monotonic(), 0.1)).returncode
+            except subprocess.TimeoutExpired:
+                note(f"{kind}: `{' '.join(command)}` passou do prazo em {top} — não aprovado.")
+                sys.exit(1)
+            if rc != 0:
                 note(f"{kind}: `{' '.join(command)}` falhou em {top}")
                 if already_blocked:
                     # Este Stop já é consequência de um bloqueio: não bloqueia de novo (evita laço),
@@ -156,9 +181,15 @@ def main():
                     note("a verificação continua falhando — não bloqueado de novo, e não aprovado.")
                     sys.exit(1)
                 sys.exit(2)
-        if cache:
-            with open(cache, "w") as f:
+        # Só aprova o que foi testado: se a árvore mudou durante a suíte, a chave não vale.
+        after = relevant_state(top, since)
+        if cache and key and after is not None and state_key(top, kind, commands, since, *after) == key:
+            # shortcut: sem lock — duas sessões podem perder a entrada uma da outra (custa uma
+            # suíte a mais, nunca uma aprovação indevida); a troca é atômica para não corromper.
+            tmp = f"{cache}.{os.getpid()}"
+            with open(tmp, "w") as f:
                 f.write("\n".join((verified + [key])[-CACHE_KEEP:]) + "\n")
+            os.replace(tmp, cache)
     if unknown:
         sys.exit(1)
 

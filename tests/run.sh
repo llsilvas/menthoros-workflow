@@ -195,6 +195,35 @@ qexpect "multi-repo: irmão da mesma change quebrado -> 2" "$(qstop "$t" "$t/.wo
 qexpect "multi-repo: os dois verdes -> 0"                 "$(qstop "$t" "$t/.worktrees/backend-chg" ok)" 0
 rm -rf "$t"
 
+# Achados da revisão Codex (C002-1..4) e prazo interno.
+t="$(qws backend)"; w="$t/.worktrees/backend-chg"; m="$t/apps/backend"
+qexpect "C002-1 aprova o estado inicial -> 0" "$(qstop "$t" "$w" ok)" 0
+echo b > "$m/src/b"; git -C "$m" add src/b; git -C "$m" commit -q -m outra; git -C "$m" push -q origin develop
+git -C "$w" rebase -q develop
+qexpect "C002-1 mesmo patch sobre outra base roda de novo -> 2" "$(qstop "$t" "$w" ko)" 2
+rm -rf "$t"
+
+t="$(qws backend)"; w="$t/.worktrees/backend-chg"
+echo um > "$w/src/é.java"
+qexpect "C002-2 arquivo novo com acento, verde -> 0"            "$(qstop "$t" "$w" ok)" 0
+echo dois > "$w/src/é.java"
+qexpect "C002-2 conteúdo do arquivo com acento mudou -> 2"      "$(qstop "$t" "$w" ko)" 2
+rm -rf "$t"
+
+t="$(mktemp -d)"; mkdir -p "$t/bin" "$t/r/src"; printf '#!/bin/sh\nexit 0\n' > "$t/bin/ok"; chmod +x "$t/bin/ok"
+git init -q "$t/r"; touch "$t/r/pom.xml"; echo a > "$t/r/src/a"; git -C "$t/r" add .
+qexpect "C002-3 erro do git não é 'nada mudou' -> 1"            "$(qstop "$t" "$t/r" ok)" 1
+rm -rf "$t"
+
+t="$(qws backend)"; w="$t/.worktrees/backend-chg"
+printf '#!/bin/sh\necho durante >> src/a\nexit 0\n' > "$t/bin/mut"; chmod +x "$t/bin/mut"
+qexpect "C002-4 árvore muda durante o teste, teste verde -> 0"  "$(qstop "$t" "$w" mut)" 0
+git -C "$w" checkout -q -- src/a
+qexpect "C002-4 estado anterior não ficou aprovado -> 2"        "$(qstop "$t" "$w" ko)" 2
+printf '#!/bin/sh\nsleep 5\n' > "$t/bin/lento"; chmod +x "$t/bin/lento"
+qexpect "prazo interno estourado não é sucesso -> 1"            "$(QA_GATE_TIMEOUT=1 qstop "$t" "$w" lento)" 1
+rm -rf "$t"
+
 # ---- migration-guard: destructive Flyway DDL on Edit|Write|MultiEdit ----
 mguard(){ # $1=json $2=optional env assignment -> exit code
   if [ -n "${2:-}" ]; then
