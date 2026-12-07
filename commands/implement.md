@@ -60,7 +60,7 @@ genuinely ambiguous):
    - Worktree novo: copiar os `.env*` ignorados do principal (backend: `.env`, `.env.local`; front:
      `.env`) — são segredos, cópia local, nunca `git add`; no front, `npm ci`.
    - Entrar com `cd <path>`. **Não usar `EnterWorktree`:** com ele o harness recusa git em outro repo
-     (o passo 5 commita no `menthoros-brain`, o `/done` no `menthoros-product`) e, com o hook do `rtk`
+     (o passo 5 commita no `menthoros-brain`, o `/menthoros-workflow:done` no `menthoros-product`) e, com o hook do `rtk`
      ativo, recusa qualquer git. O `cd` persiste entre comandos porque `.worktrees/` fica dentro do
      diretório de trabalho da sessão (a raiz do workspace).
    - Daqui em diante, todo comando de código e git desta change roda no worktree — conferir com
@@ -98,10 +98,10 @@ step 1). Never `--no-verify` / `@SuppressWarnings` / casts to bypass.
 Work the change's `tasks.md` top to bottom, autonomously, on the already-created branch — but stop the moment something can't be resolved safely.
 
 1. **Precondition:** a branch matching `*/<change-id>` must exist (Mode A) — check with
-   `git branch --list '*/<change-id>'`. If not, STOP and tell the user to run `/implement init <change-id>`.
+   `git branch --list '*/<change-id>'`. If not, STOP and tell the user to run `/menthoros-workflow:implement init <change-id>`.
    The session must be in the change's worktree: if `git branch --show-current` is not that branch,
    find its path in `git worktree list` and `cd` into it (no `EnterWorktree` — see Mode A, step 4). If the
-   branch has no worktree, STOP and tell the user to run `/implement init <change-id>`; never `checkout`
+   branch has no worktree, STOP and tell the user to run `/menthoros-workflow:implement init <change-id>`; never `checkout`
    it in the main directory.
 2. Read `tasks.md` and build an ordered queue of the **unchecked** (`[ ]`) tasks. Mirror the queue with TodoWrite so progress is visible.
 3. For each task, in order:
@@ -109,8 +109,8 @@ Work the change's `tasks.md` top to bottom, autonomously, on the already-created
    - Otherwise implement it with the **Mode B TDD flow** and the repo Standards.
    - Validate with the stack gate (backend `./mvnw clean test`; frontend `npm run lint && npm run build && npm run test:run`). **If it fails and you cannot fix the root cause within scope, STOP** — leave the task `[ ]`, report, and do not move to the next task.
    - On success: mark the task `[x]` in `tasks.md` and **commit per logical section** (Conventional Commits in PT-BR, on the change's branch) as a checkpoint.
-4. When the queue is done, run the **quality gate** (`/qa`): delegate `code-reviewer` + `security-reviewer` (backend) or `frontend-reviewer` (frontend), plus `clean-code-reviewer`, in parallel; consolidate a prioritized report.
-5. **STOP before shipping.** Do NOT merge or push to `develop`. Report the final status (tasks done/blocked, QA findings) and tell the user to run `/pr <change-id>` (explicit confirmation required; the git-guard hook blocks direct writes to `develop` anyway).
+4. When the queue is done, run the **quality gate** (`/menthoros-workflow:qa`): delegate `code-reviewer` + `security-reviewer` (backend) or `frontend-reviewer` (frontend), plus `clean-code-reviewer`, in parallel; consolidate a prioritized report.
+5. **STOP before shipping.** Do NOT merge or push to `develop`. Report the final status (tasks done/blocked, QA findings) and tell the user to run `/menthoros-workflow:pr <change-id>` (explicit confirmation required; the git-guard hook blocks direct writes to `develop` anyway).
 
 **Supervision — `--step`:** when called as `run <change-id> --step`, **pause for the user's confirmation at the end of each logical section** (right after its checkpoint commit) before starting the next — supervised autopilot. Without `--step`, run the whole queue and stop only on the semantic gates above (test failure, human-decision task, pre-ship). This is per **section**, never per task — per-task confirmation would just be Mode B with extra steps.
 
