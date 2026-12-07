@@ -96,6 +96,15 @@ def heredoc_open(cmd, i):
     return ("".join(word), strip_tabs, j) if j > start else None
 
 
+def drop_fd(out):
+    """`2>arquivo`, `0<<EOF`: o descritor é do redirecionamento, não o nome do comando."""
+    j = len(out)
+    while j and out[j - 1].isdigit():
+        j -= 1
+    if j < len(out) and (j == 0 or out[j - 1][-1:].isspace()):
+        del out[j:]
+
+
 def scan(cmd):
     """Marca o que é sintaxe do shell fora de aspas: separadores de comando viram SEP,
     redirecionamentos viram REDIR, corpos de heredoc e comentários somem. O que está entre aspas
@@ -137,15 +146,12 @@ def scan(cmd):
         elif cmd.startswith("<<", i) and not cmd.startswith("<<<", i) and heredoc_open(cmd, i):
             delimiter, strip_tabs, i = heredoc_open(cmd, i)
             pending.append((delimiter, strip_tabs))
+            drop_fd(out)
         elif c in "<>" or (c == "&" and cmd[i + 1:i + 2] == ">"):
             i += 1
             while i < n and cmd[i] in "<>&|":
                 i += 1
-            j = len(out)  # `2>arquivo`: o descritor é do redirecionamento, não o nome do comando
-            while j and out[j - 1].isdigit():
-                j -= 1
-            if j < len(out) and (j == 0 or out[j - 1][-1:].isspace()):
-                del out[j:]
+            drop_fd(out)
             out.append(f" {REDIR} ")
         elif c in "&|;()":
             out.append(f" {SEP} ")
@@ -228,6 +234,17 @@ def has_long(flags, name, min_prefix):
         if key.startswith(min_prefix) and name.startswith(key):
             return True
     return False
+
+
+def enabled(flags, name, min_prefix, short=None):
+    """Estado final de uma opção booleana: vale a última ocorrência, `--x` ou `--no-x`."""
+    state = False
+    for flag in flags:
+        if flag == short or has_long([flag], name, min_prefix):
+            state = True
+        elif has_long([flag], "--no-" + name[2:], "--no-" + min_prefix[2:]):
+            state = False
+    return state
 
 
 class Guard:
@@ -340,9 +357,7 @@ class Guard:
             self.check_branch_switch(sub, rest, positional, directory)
 
     def check_push(self, flags, positional, directory):
-        # a negação posterior desfaz a opção: `--dry-run --no-dry-run` envia de verdade
-        if (("-n" in flags or has_long(flags, "--dry-run", "--dr"))
-                and not has_long(flags, "--no-dry-run", "--no-dr")):
+        if enabled(flags, "--dry-run", "--dr", short="-n"):  # `--dry-run --no-dry-run` envia de verdade
             return
         branch, name = self.repo(directory)
         d = self.effective_dir(directory)
@@ -365,8 +380,7 @@ class Guard:
         if not positional[1:]:
             if any(has_long(flags, n, p) for n, p in (("--all", "--al"), ("--mirror", "--mir"), ("--branches", "--br"))):
                 targets += [(b, force_all, delete_all) for b in existing]
-            elif not has_long(flags, "--tags", "--ta") or has_long(flags, "--no-tags", "--no-t"):
-                # `push --tags` sem refspec envia só tags; negado, volta a enviar a branch atual
+            elif not enabled(flags, "--tags", "--ta"):  # `push --tags` sem refspec envia só tags
                 upstream = git_out(d, "rev-parse", "--abbrev-ref", "@{u}")
                 targets += [(b, force_all, delete_all) for b in {branch, upstream.partition("/")[2]}]
         for dst, forced, deleting in targets:

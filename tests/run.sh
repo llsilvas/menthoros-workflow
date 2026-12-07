@@ -166,6 +166,9 @@ sexpect "C001-11 delimitador com aspas parciais" $'cat <<E\'OF\'\nEOF\ngit reset
 sexpect "C001-11 delimitador com barra"        $'cat <<\\EOF\nEOF\ngit reset --hard'             wt   2
 sexpect "C001-12 dry-run negado depois"        "git push --dry-run --no-dry-run --force origin develop" wt 2
 sexpect "C001-12 --tags negado em develop"     "git push --tags --no-tags"                       main 2
+sexpect "C001-13 fd antes do heredoc"          $'0<<\'EOF\' git commit -F - --no-verify\nmensagem\nEOF' wt 2
+sexpect "C001-14 dry-run por último vale"      "git push --no-dry-run --dry-run --force origin develop" wt 0
+sexpect "C001-14 --tags por último vale"       "git push --no-tags --tags"                       main 0
 sexpect "C001-3 command -- git"                "command -- git commit -m x"                      main 2
 sexpect "C001-3 env -i git"                    "env -i git commit -m x"                          main 2
 sexpect "C001-3 if/then"                       "if true; then git commit -m x; fi"               main 2
