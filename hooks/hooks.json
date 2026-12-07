@@ -26,7 +26,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/qa-gate.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/qa-gate.sh\"",
+            "timeout": 1200
           }
         ]
       }
