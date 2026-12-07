@@ -1,6 +1,6 @@
 ---
 name: change
-description: "Front of funnel: classify Tamanho/Trilha and create an OpenSpec change (proposal + tasks; on Full: design + coach product-review + the-fool pre-mortem) — the entry point before /implement"
+description: "Front of funnel: classify Tamanho/Trilha and create an OpenSpec change (proposal + tasks; on Full: design + coach product-review + the-fool pre-mortem) — the entry point before /menthoros-workflow:implement"
 category: workflow
 argument-hint: "<idea or change-id>"
 ---
@@ -39,6 +39,6 @@ Follow the repo's `CLAUDE.md` for conventions and output language (PT-BR).
    - **Pre-mortem (cross-model, `/codex:adversarial-review`):** if the `codex` plugin is installed, run an
      adversarial pass over the design ("how does this approach fail? what does it assume?") — an independent
      model family, outside the Claude quota. Fold the findings into "Riscos e mitigações". (This replaces the
-     never-implemented `the-fool`; the DoR check stays with `spec-reviewer` in `/implement init`.)
+     never-implemented `the-fool`; the DoR check stays with `spec-reviewer` in `/menthoros-workflow:implement init`.)
 5. **Hand off** — report the change path and the next commands:
-   `/implement init <change-id>` -> `/implement run <change-id>` (add `--step` on Full) -> `/qa` -> `/pr <change-id>` -> `/done <change-id>`.
+   `/menthoros-workflow:implement init <change-id>` -> `/menthoros-workflow:implement run <change-id>` (add `--step` on Full) -> `/menthoros-workflow:qa` -> `/menthoros-workflow:pr <change-id>` -> `/menthoros-workflow:done <change-id>`.
