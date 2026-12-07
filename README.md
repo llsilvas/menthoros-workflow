@@ -31,6 +31,11 @@ and the quality gate detect whether the cwd is backend (Spring, `pom.xml`) or fr
 >
 > Hooks cost nothing (local shell).
 - **Hooks:** `git-guard` (PreToolUse/Bash — blocks commit on develop, force-push, reset --hard, --no-verify, and local merge into a protected branch), `migration-guard` (PreToolUse/Edit·Write — blocks destructive Flyway DDL: DROP TABLE / TRUNCATE / DROP COLUMN; override with `MENTHOROS_ALLOW_DESTRUCTIVE_MIGRATION=1`), `qa-gate` (Stop — runs the stack's tests when `src/` changes).
+- **Scripts** (read-only checks the commands call; each has cases in `tests/run.sh`):
+  `check-traceability.py` (proposal `**Iniciativa:**`/`**Gaps:**`/`**Origem:**` against the G5, plus reverse lookup — `/menthoros-workflow:change`),
+  `task-queue.py` (implementation queue of a `tasks.md`, with `## Validação pós-deploy` kept out — `/menthoros-workflow:implement`, `/menthoros-workflow:pr`, `/menthoros-workflow:done`),
+  `check-drift.py` (local vs remote vs OpenSpec vs Kanban before publishing — `/menthoros-workflow:done`).
+  Exit `2` in any of them means "could not verify", never "ok".
 
 ## Install (Claude Code CLI)
 ```bash

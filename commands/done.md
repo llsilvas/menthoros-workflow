@@ -13,6 +13,22 @@ resolved. Run `/menthoros-workflow:done <change-id>` again to record a validatio
    deleted locally) and confirm the PR is merged — `gh pr view <branch> --json state -q .state` returns
    `MERGED`. A change that touches more than one repo has one PR per repo: check **every** one. If any
    is not merged, STOP.
+1b. **Drift check — before editing Product or Brain.** Read-only (no fetch, no ref moved):
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check-drift.py" --product <workspace>/menthoros-product --brain <workspace>/menthoros-brain --change <change-id>`
+   It asks the remote itself (`ls-remote`); the local `origin/master` may be stale and proves nothing.
+   One line per finding, `CATEGORY<TAB>repo<TAB>detail`:
+
+   | Category | Means | What to do |
+   |---|---|---|
+   | `LOCAL_DIVERGENCE` | uncommitted or new file in the repo | Yours from this change: carry on. Not yours: another session is working there — leave it alone and never commit it (explicit paths only) |
+   | `UNPUBLISHED` | local commit the remote does not have (author + files listed) | See "Publication" below |
+   | `REMOTE_DIVERGENCE` | the remote has commits the local repo lacks | `git pull --ff-only origin master` first. If it refuses, STOP and report — no rebase, no merge, no force |
+   | `SYNC_FAILURE` (exit `2`) | the remote did not answer, or the Kanban is unreadable | STOP: the remote state is unknown, not clean. On HTTP 401/403 do not look for another credential |
+   | `CARD_ABSENT_EXPECTED` | archived change with no Kanban card | Informational, nothing to fix |
+   | `INCONSISTENCY` | OpenSpec and Kanban disagree about the change | Report it and fix it only as part of this `done` (e.g. the card this command is about to move); anything else is the user's call |
+
+   Exit `0` = no drift. Exit `1` is not a failure of this command: it is the list to resolve or report
+   before writing.
 2. In `menthoros-product`: update `tasks.md` (implemented vs deferred), then read
    `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/task-queue.py" <tasks.md> --summary` (exit `2` = unreadable,
    STOP) and set the change's state — one line `**Estado:** <STATE>` right under the
@@ -67,6 +83,18 @@ resolved. Run `/menthoros-workflow:done <change-id>` again to record a validatio
    - `git -C <principal> branch -d <branch>`. If `-d` refuses (a squash merge does not leave the branch
      "merged" for git), the PR was already confirmed `MERGED` in step 1: ask the user before `-D`
      (confirmation gate in the root `CLAUDE.md`).
-5. Report the state, what was archived (or why not) and the SPRINTS update.
+5. **Publication — Product first, then Brain, each with read-back.** A push publishes **every**
+   pending commit of the branch, not only yours, and both repos are shared `master` with no worktree.
+   - Run the drift check again. Every `UNPUBLISHED` commit must be one you made in this session. A
+     commit you do not recognise belongs to someone else: STOP and ask before pushing — never publish
+     a third party's commit without authorization, and never rewrite it away.
+   - Commit by explicit path, then push `master` of `<workspace>/menthoros-product`.
+   - Read-back: `git ls-remote origin refs/heads/master` must equal `git rev-parse HEAD`. Exit `0` from
+     the push alone is not proof.
+   - Only then the Brain (Kanban card), same three steps.
+   - If the Product was published and the Brain was not (or the read-back fails), do not undo anything:
+     record the partial publication in the report — what is on the remote, what is only local, and why.
+6. Report the state, what was archived (or why not), the SPRINTS update, and the published SHA of each
+   repo (or the partial publication).
 
 Output language per the repo `CLAUDE.md` (PT-BR).

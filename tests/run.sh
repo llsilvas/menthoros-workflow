@@ -267,6 +267,56 @@ qexpect "título fora do padrão não vira seção (não esconde task)"  "$(tq "
 qexpect "arquivo ausente não é fila vazia -> 2"                    "$(tq /nao/existe/tasks.md | cut -d'|' -f1)" 2
 rm -f "$tqf"
 
+# ---- check-drift — Product e Brain antes de publicar (R10-ENG-011) ----
+echo "check-drift — drift entre local, remoto, OpenSpec e Kanban:"
+dfix(){ # ecoa a raiz: product/ e brain/ clonados de origins bare, change `chg` ativa com card em Fazendo
+  local t r; t="$(mktemp -d)"
+  for r in product brain; do
+    git init -q --bare "$t/$r.git"; git init -q "$t/$r"
+    git -C "$t/$r" config user.email t@t; git -C "$t/$r" config user.name t
+    git -C "$t/$r" remote add origin "$t/$r.git"
+  done
+  mkdir -p "$t/product/openspec/changes/chg" "$t/product/openspec/changes/archive/2026-11/2026-11-30-velha" "$t/brain/10-Product"
+  echo p > "$t/product/openspec/changes/chg/proposal.md"; echo p > "$t/product/openspec/changes/archive/2026-11/2026-11-30-velha/proposal.md"
+  printf '## A Fazer\n\n## Fazendo\n- [ ] `chg` card\n\n## Feito\n' > "$t/brain/10-Product/Kanban - Menthoros.md"
+  for r in product brain; do
+    git -C "$t/$r" add . && git -C "$t/$r" commit -q -m base && git -C "$t/$r" branch -m master && git -C "$t/$r" push -q -u origin master
+  done
+  echo "$t"
+}
+drift(){ # $1=raiz, resto=args -> "<exit>|<CATEGORIA:repo ...>" (ordenado, sem repetição)
+  local t="$1" out rc; shift
+  out="$(python3 "$SCRIPTS/check-drift.py" --product "$t/product" --brain "$t/brain" "$@" 2>/dev/null)"; rc=$?
+  echo "$rc|$(printf '%s\n' "$out" | awk -F'\t' 'NF>1{print $1":"$2}' | sort -u | tr '\n' ' ')"
+}
+dkanban(){ printf "$2" > "$1/brain/10-Product/Kanban - Menthoros.md"; git -C "$1/brain" commit -q -am kanban; git -C "$1/brain" push -q origin master; }
+t="$(dfix)"
+qexpect "tudo publicado e coerente -> 0"                    "$(drift "$t" --change chg)" "0|"
+echo x >> "$t/product/openspec/changes/chg/proposal.md"
+qexpect "arquivo alterado e não commitado -> LOCAL"         "$(drift "$t" --change chg)" "1|LOCAL_DIVERGENCE:product "
+git -C "$t/product" commit -q -am local
+qexpect "commit local não publicado -> UNPUBLISHED"         "$(drift "$t" --change chg)" "1|UNPUBLISHED:product "
+got="$(python3 "$SCRIPTS/check-drift.py" --product "$t/product" --brain "$t/brain" 2>/dev/null | grep -c 'openspec/changes/chg/proposal.md')"
+qexpect "UNPUBLISHED lista os arquivos do commit pendente"  "$got" 1
+git -C "$t/product" push -q origin master
+git clone -q "$t/brain.git" "$t/outro"; git -C "$t/outro" config user.email o@o; git -C "$t/outro" config user.name o
+echo y > "$t/outro/nota.md"; git -C "$t/outro" add nota.md; git -C "$t/outro" commit -q -m alheio; git -C "$t/outro" push -q origin master
+before="$(git -C "$t/brain" rev-parse origin/master)"
+qexpect "remoto à frente -> REMOTE"                         "$(drift "$t" --change chg)" "1|REMOTE_DIVERGENCE:brain "
+qexpect "somente leitura: não faz fetch nem move ref"       "$(git -C "$t/brain" rev-parse origin/master)$(ls "$t/brain/.git/FETCH_HEAD" 2>/dev/null)" "$before"
+git -C "$t/brain" pull -q --ff-only origin master
+git -C "$t/product" remote set-url origin "$t/nao-existe.git"
+qexpect "remoto inacessível não é sucesso -> 2"             "$(drift "$t" --change chg)" "2|SYNC_FAILURE:product "
+git -C "$t/product" remote set-url origin "$t/product.git"
+qexpect "change arquivada sem card -> 0 (ausência esperada)" "$(drift "$t" --change velha)" "0|CARD_ABSENT_EXPECTED:brain "
+qexpect "change inexistente -> INCONSISTENCY"               "$(drift "$t" --change fantasma)" "1|INCONSISTENCY:product "
+dkanban "$t" '## A Fazer\n\n## Fazendo\n- [ ] `velha` card\n\n## Feito\n- [x] `chg` card\n'
+qexpect "arquivada com card em Fazendo -> INCONSISTENCY"    "$(drift "$t" --change velha)" "1|INCONSISTENCY:brain "
+qexpect "ativa com card em Feito -> INCONSISTENCY"          "$(drift "$t" --change chg)" "1|INCONSISTENCY:brain "
+dkanban "$t" '## A Fazer\n\n## Fazendo\n\n## Feito\n'
+qexpect "ativa sem card -> INCONSISTENCY"                   "$(drift "$t" --change chg)" "1|INCONSISTENCY:brain "
+rm -rf "$t"
+
 # ---- plugin manifest — must be loadable (regression guard for the 1.8.2 fallback bug) ----
 echo "plugin manifest — must be valid & loadable:"
 python3 "$(dirname "$0")/validate-manifests.py" >/dev/null 2>&1
