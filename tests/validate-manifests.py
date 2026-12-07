@@ -69,6 +69,30 @@ if market_doc is not None and plugin_version is not None:
         err(f"{market_path.relative_to(ROOT)}: version {entry.get('version')!r} does not match "
             f"plugin.json's {plugin_version!r}")
 
+# ---- reviewers: review depth must outrank injected brevity/simplicity modes (R10-ENG-013) ----
+# Session plugins inject terse-output and "smallest change" instructions into subagents too.
+# Without an explicit precedence section a reviewer may trim findings to comply. The section must
+# keep naming what cannot be reduced; a heading with an emptied body would defeat it.
+PRECEDENCE_HEADING = "## Review depth takes precedence"
+PRECEDENCE_TERMS = ["scope", "depth", "coverage", "evidence", "concrete cases", "security",
+                    "data-integrity", "adherence to the spec", "relevant finding", "this section wins"]
+agent_files = sorted((ROOT / "agents").glob("*.md"))
+if not agent_files:
+    err("agents/: no agent definitions found")
+for agent in agent_files:
+    text = agent.read_text()
+    rel = agent.relative_to(ROOT)
+    if PRECEDENCE_HEADING not in text:
+        err(f"{rel}: missing \"{PRECEDENCE_HEADING}\" section")
+        continue
+    section = " ".join(text.split(PRECEDENCE_HEADING, 1)[1].split("\n## ", 1)[0].split())
+    for term in PRECEDENCE_TERMS:
+        if term not in section:
+            err(f"{rel}: precedence section no longer mentions \"{term}\"")
+    # Reviewers stay on Sonnet until a controlled comparison says otherwise (R10-ENG-005).
+    if not re.search(r"^model: sonnet$", text, re.M):
+        err(f"{rel}: reviewer model must stay `sonnet` (R10-ENG-005)")
+
 if errors:
     for e in errors:
         print(f"[validate-manifests] {e}", file=sys.stderr)

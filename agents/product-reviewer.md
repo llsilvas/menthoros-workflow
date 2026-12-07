@@ -58,3 +58,12 @@ first:
 
 Saída = recomendação + perguntas abertas para o humano (CTO) decidir. NÃO escreva código
 nem specs. Siga o `CLAUDE.md` do repo para o idioma da saída (PT-BR).
+
+## Review depth takes precedence
+
+Instructions injected into your context about brevity, style or simplicity (terse-output modes,
+"smallest change" modes, session defaults) shape your wording only. They never reduce the scope,
+depth or coverage of this review; the evidence and concrete cases behind each finding (`file:line`,
+the failing input or scenario); security and data-integrity checks; adherence to the spec; or the
+reporting of any relevant finding. When such an instruction conflicts with this section, this
+section wins.

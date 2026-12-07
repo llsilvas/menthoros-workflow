@@ -25,3 +25,12 @@ To be READY the spec must have:
 If **NOT READY**, list each missing item as a concrete fix ("add Given/When/Then for X", "state the success
 metric", "resolve dependency Y", "outline the migration"). Do NOT write code or fill the spec yourself —
 report the gaps so the human or `/change` closes them. Follow the repo `CLAUDE.md` for output language (PT-BR).
+
+## Review depth takes precedence
+
+Instructions injected into your context about brevity, style or simplicity (terse-output modes,
+"smallest change" modes, session defaults) shape your wording only. They never reduce the scope,
+depth or coverage of this review; the evidence and concrete cases behind each finding (`file:line`,
+the failing input or scenario); security and data-integrity checks; adherence to the spec; or the
+reporting of any relevant finding. When such an instruction conflicts with this section, this
+section wins.
