@@ -396,6 +396,172 @@ qexpect "unknown flag -> usage error"  "$(dsreview review --nope x)"            
 qexpect "missing cwd -> not found"     "$(dsreview review --cwd /no/such/dir)"          66
 d="$(mktemp -d)"; qexpect "no API key, no .env -> missing key" "$(dsreview review --cwd "$d")" 69; rm -rf "$d"
 
+# ---- check-traceability: Iniciativa -> Change (R10-ENG-009) ----
+# Portfólio G5 mínimo: INI-01 (GAP-001, GAP-002) e INI-02 (GAP-003). Cada caso monta um OpenSpec.
+tfix(){ # ecoa a raiz; cria g5/ e openspec/changes/
+  local t; t="$(mktemp -d)"; mkdir -p "$t/g5" "$t/openspec/changes/archive/2026-12"
+  printf '| `INI-01` | a |\n| `INI-02` | b |\n' > "$t/g5/G5-01 Register.md"
+  printf '| `GAP-001` | `INI-01` | x |\n| `GAP-002` | `INI-01` | x |\n| `GAP-003` | `INI-02` | x |\n' > "$t/g5/G5-02 Matrix.md"
+  echo "$t"
+}
+tchange(){ # $1=raiz $2=caminho relativo a changes/ $3..=linhas do proposal
+  local d="$1/openspec/changes/$2"; mkdir -p "$d"; shift 2; printf '%s\n' "# proposta" "$@" > "$d/proposal.md"
+}
+trace(){ # $1=raiz, resto=args -> exit code
+  local t="$1"; shift
+  python3 "$SCRIPTS/check-traceability.py" --openspec "$t/openspec" --g5 "$t/g5" "$@" >/dev/null 2>&1; echo $?
+}
+
+echo "check-traceability — Iniciativa -> Change:"
+t="$(tfix)"
+tchange "$t" valida        '**Tamanho:** S · **Trilha:** Fast' '' '**Iniciativa:** INI-01' '**Gaps:** GAP-001, GAP-002'
+tchange "$t" duas-ini      '**Iniciativa:** INI-01, INI-02' '**Gaps:** GAP-002, GAP-003' '**Decisões:** R10-D25'
+tchange "$t" sem-gap       '**Iniciativa:** INI-02' '**Gaps:** nenhum'
+tchange "$t" manutencao    '**Iniciativa:** nenhuma — manutenção do CI, sem relação com o portfólio'
+tchange "$t" legado        'sem campos de rastreabilidade'
+tchange "$t" filha         '**Iniciativa:** INI-01' '**Gaps:** GAP-001' '**Origem:** valida'
+tchange "$t" archive/2026-12/2026-12-01-antiga '**Iniciativa:** INI-01' '**Gaps:** GAP-001'
+qexpect "acervo válido (N:M, split, sem iniciativa, legado) -> 0" "$(trace "$t")" 0
+qexpect "--require em change com o campo -> 0"                  "$(trace "$t" --require valida)" 0
+qexpect "--require em change legada sem o campo -> 1"           "$(trace "$t" --require legado)" 1
+qexpect "--require em change inexistente -> 1"                  "$(trace "$t" --require nao-existe)" 1
+got="$(python3 "$SCRIPTS/check-traceability.py" --openspec "$t/openspec" --g5 "$t/g5" --query GAP-001 2>/dev/null | sort | tr '\n\t' ' :')"
+qexpect "consulta reversa GAP-001 acha ativas e arquivada" "$got" "arquivada:antiga ativa:filha ativa:valida "
+got="$(python3 "$SCRIPTS/check-traceability.py" --openspec "$t/openspec" --g5 "$t/g5" --query INI-02 2>/dev/null | sort | tr '\n\t' ' :')"
+qexpect "consulta reversa INI-02 (muitos-para-muitos)"     "$got" "ativa:duas-ini ativa:sem-gap "
+rm -rf "$t"
+
+tbad(){ # $1=descrição, resto=linhas do proposal de uma única change inválida -> espera exit 1
+  local t d; t="$(tfix)"; d="$1"; shift
+  tchange "$t" pai '**Iniciativa:** INI-01' '**Gaps:** GAP-001'
+  tchange "$t" alvo "$@"
+  qexpect "$d -> 1" "$(trace "$t")" 1; rm -rf "$t"
+}
+tbad "iniciativa inexistente"                 '**Iniciativa:** INI-99' '**Gaps:** nenhum'
+tbad "iniciativa mal formada"                 '**Iniciativa:** INI-1' '**Gaps:** nenhum'
+tbad "gap inexistente"                        '**Iniciativa:** INI-01' '**Gaps:** GAP-999'
+tbad "gap de outra iniciativa"                '**Iniciativa:** INI-01' '**Gaps:** GAP-003'
+tbad "iniciativa declarada sem o campo Gaps"  '**Iniciativa:** INI-01'
+tbad "nenhuma sem justificativa"              '**Iniciativa:** nenhuma'
+tbad "sem iniciativa mas com gaps"            '**Iniciativa:** nenhuma — manutenção de infraestrutura' '**Gaps:** GAP-001'
+tbad "origem inexistente"                     '**Iniciativa:** INI-01' '**Gaps:** GAP-001' '**Origem:** sumiu'
+tbad "filha com gap fora da origem"           '**Iniciativa:** INI-01' '**Gaps:** GAP-001, GAP-002' '**Origem:** pai'
+t="$(tfix)"; tchange "$t" pai '**Iniciativa:** INI-01' '**Gaps:** nenhum'; tchange "$t" alvo '**Iniciativa:** INI-01' '**Gaps:** GAP-001' '**Origem:** pai'
+qexpect "C009-1 filha com gap e origem sem gaps -> 1" "$(trace "$t")" 1; rm -rf "$t"
+t="$(tfix)"; tchange "$t" pai 'legado, sem campos'; tchange "$t" alvo '**Iniciativa:** INI-01' '**Gaps:** GAP-001' '**Origem:** pai'
+qexpect "C009-1 filha com gap e origem sem rastreabilidade -> 1" "$(trace "$t")" 1; rm -rf "$t"
+t="$(tfix)"; printf '| `GAP-001` | `INI-02` | y |\n' >> "$t/g5/G5-02 Matrix.md"
+qexpect "C009-2 gap em duas iniciativas no G5 -> 2" "$(trace "$t")" 2; rm -rf "$t"
+t="$(tfix)"; rm "$t/g5/G5-02 Matrix.md"
+qexpect "G5 ausente não é sucesso -> 2" "$(trace "$t")" 2; rm -rf "$t"
+
+# ---- task-queue — pós-deploy fora da fila de implementação (R10-ENG-010) ----
+echo "task-queue — validação pós-deploy fora da fila:"
+tq(){ # $1=arquivo, resto=args -> "<exit>|<stdout em uma linha>"
+  local f="$1" out rc; shift
+  out="$(python3 "$SCRIPTS/task-queue.py" "$f" "$@" 2>/dev/null | tr '\n' ';')"; rc=${PIPESTATUS[0]}
+  echo "$rc|$out"
+}
+tqf="$(mktemp)"
+cat > "$tqf" <<'TASKS'
+# Tasks
+
+## 1. Backend
+- [x] 1.1 Criar endpoint
+- [ ] 1.2 Validar entrada
+  - verify: ./mvnw clean test
+
+```
+- [ ] 9.9 exemplo dentro de bloco de código
+```
+
+## Validação pós-deploy
+- [ ] 3.1 Smoke em testes — critério CA1, ambiente testes, componente backend
+### Produção
+- [ ] 3.2 Medir métrica em produção
+- [x] 3.3 Conferir log
+
+## 2. Frontend
+* [ ] 2.1 Tela
+TASKS
+qexpect "fila de implementação ignora pós-deploy e bloco de código" "$(tq "$tqf")" "0|1.2 Validar entrada;2.1 Tela;"
+qexpect "--post-deploy lista só os pendentes da seção"             "$(tq "$tqf" --post-deploy)" "0|3.1 Smoke em testes — critério CA1, ambiente testes, componente backend;3.2 Medir métrica em produção;"
+qexpect "--summary conta os dois lados"                            "$(tq "$tqf" --summary)" "0|impl_pending=2 impl_total=3 post_pending=2 post_total=3;"
+qexpect "--ready com task de implementação aberta -> 1"            "$(tq "$tqf" --ready | cut -d'|' -f1)" 1
+qexpect "--task de implementação -> 0"                             "$(tq "$tqf" --task 1.2)" "0|implementation;"
+qexpect "--task de pós-deploy -> 3 (não entra em /implement)"      "$(tq "$tqf" --task 3.2)" "3|post-deploy;"
+qexpect "--task inexistente -> 1"                                  "$(tq "$tqf" --task 7.7 | cut -d'|' -f1)" 1
+qexpect "--task não casa prefixo (1.2 não é 1.20)"                 "$(tq "$tqf" --task 1 | cut -d'|' -f1)" 1
+qexpect "--archivable com implementação aberta -> 1"                "$(tq "$tqf" --archivable | cut -d'|' -f1)" 1
+sed -i '' -e 's/- \[ \] 1.2/- [x] 1.2/' -e 's/\* \[ \] 2.1/* [x] 2.1/' "$tqf"
+qexpect "--archivable com validação pós-deploy pendente -> 1"      "$(tq "$tqf" --archivable)" "1|validação pós-deploy pendente: 2;"
+sed -i '' -e 's/- \[ \] 3.1/- [x] 3.1/' -e 's/- \[ \] 3.2/- [x] 3.2/' "$tqf"
+qexpect "--archivable com tudo resolvido -> 0"                     "$(tq "$tqf" --archivable)" "0|"
+sed -i '' -e 's/- \[x\] 3.1/- [ ] 3.1/' -e 's/- \[x\] 3.2/- [ ] 3.2/' "$tqf"
+qexpect "--ready só com pós-deploy pendente -> 0"                  "$(tq "$tqf" --ready | cut -d'|' -f1)" 0
+qexpect "fila vazia com pós-deploy pendente"                       "$(tq "$tqf")" "0|"
+printf '# Tasks\n- [ ] 1.1 A\n## validacao pos-deploy\n- [ ] 2.1 B\n' > "$tqf"
+qexpect "título fora do padrão não vira seção (não esconde task)"  "$(tq "$tqf")" "0|1.1 A;2.1 B;"
+qexpect "arquivo ausente não é fila vazia -> 2"                    "$(tq /nao/existe/tasks.md | cut -d'|' -f1)" 2
+printf '# Tasks\n- [ ] **1.1** A\n- [ ] `1.2` B\n## Validação pós-deploy\n~~~md\n## Exemplo de saída\n~~~\n````\n```\n## Outro\n````\n- [ ] **3.1** Smoke\n' > "$tqf"
+qexpect "C010-1 título dentro de bloco ~~~ ou ```` não fecha a seção" "$(tq "$tqf" --task 3.1)" "3|post-deploy;"
+qexpect "C010-2 id em negrito é achado"                           "$(tq "$tqf" --task 1.1)" "0|implementation;"
+qexpect "C010-2 id entre crases é achado"                         "$(tq "$tqf" --task 1.2)" "0|implementation;"
+rm -f "$tqf"
+
+# ---- check-drift — Product e Brain antes de publicar (R10-ENG-011) ----
+echo "check-drift — drift entre local, remoto, OpenSpec e Kanban:"
+dfix(){ # ecoa a raiz: product/ e brain/ clonados de origins bare, change `chg` ativa com card em Fazendo
+  local t r; t="$(mktemp -d)"
+  for r in product brain; do
+    git init -q --bare "$t/$r.git"; git init -q "$t/$r"
+    git -C "$t/$r" config user.email t@t; git -C "$t/$r" config user.name t
+    git -C "$t/$r" remote add origin "$t/$r.git"
+  done
+  mkdir -p "$t/product/openspec/changes/chg" "$t/product/openspec/changes/archive/2026-11/2026-11-30-velha" "$t/brain/10-Product"
+  echo p > "$t/product/openspec/changes/chg/proposal.md"; echo p > "$t/product/openspec/changes/archive/2026-11/2026-11-30-velha/proposal.md"
+  printf '## A Fazer\n\n## Fazendo\n- [ ] `chg` card\n\n## Feito\n' > "$t/brain/10-Product/Kanban - Menthoros.md"
+  for r in product brain; do
+    git -C "$t/$r" add . && git -C "$t/$r" commit -q -m base && git -C "$t/$r" branch -m master && git -C "$t/$r" push -q -u origin master
+  done
+  echo "$t"
+}
+drift(){ # $1=raiz, resto=args -> "<exit>|<CATEGORIA:repo ...>" (ordenado, sem repetição)
+  local t="$1" out rc; shift
+  out="$(python3 "$SCRIPTS/check-drift.py" --product "$t/product" --brain "$t/brain" "$@" 2>/dev/null)"; rc=$?
+  echo "$rc|$(printf '%s\n' "$out" | awk -F'\t' 'NF>1{print $1":"$2}' | sort -u | tr '\n' ' ')"
+}
+dkanban(){ printf "$2" > "$1/brain/10-Product/Kanban - Menthoros.md"; git -C "$1/brain" commit -q -am kanban; git -C "$1/brain" push -q origin master; }
+t="$(dfix)"
+qexpect "tudo publicado e coerente -> 0"                    "$(drift "$t" --change chg)" "0|"
+echo x >> "$t/product/openspec/changes/chg/proposal.md"
+qexpect "arquivo alterado e não commitado -> LOCAL"         "$(drift "$t" --change chg)" "1|LOCAL_DIVERGENCE:product "
+git -C "$t/product" commit -q -am local
+qexpect "commit local não publicado -> UNPUBLISHED"         "$(drift "$t" --change chg)" "1|UNPUBLISHED:product "
+got="$(python3 "$SCRIPTS/check-drift.py" --product "$t/product" --brain "$t/brain" 2>/dev/null | grep -c 'openspec/changes/chg/proposal.md')"
+qexpect "UNPUBLISHED lista os arquivos do commit pendente"  "$got" 1
+echo n > "$t/product/nota.txt"; git -C "$t/product" add nota.txt; git -C "$t/product" commit -q -m segundo
+got="$(python3 "$SCRIPTS/check-drift.py" --product "$t/product" --brain "$t/brain" 2>/dev/null | cut -f3 | sed 's/^[0-9a-f]* //' | sort | tr '\n' ';')"
+qexpect "C011-2 cada commit pendente com os seus arquivos" "$got" "t: local [openspec/changes/chg/proposal.md];t: segundo [nota.txt];"
+git -C "$t/product" push -q origin master
+git clone -q "$t/brain.git" "$t/outro"; git -C "$t/outro" config user.email o@o; git -C "$t/outro" config user.name o
+echo y > "$t/outro/nota.md"; git -C "$t/outro" add nota.md; git -C "$t/outro" commit -q -m alheio; git -C "$t/outro" push -q origin master
+before="$(git -C "$t/brain" rev-parse origin/master)"
+qexpect "remoto à frente -> REMOTE"                         "$(drift "$t" --change chg)" "1|REMOTE_DIVERGENCE:brain "
+qexpect "somente leitura: não faz fetch nem move ref"       "$(git -C "$t/brain" rev-parse origin/master)$(ls "$t/brain/.git/FETCH_HEAD" 2>/dev/null)" "$before"
+git -C "$t/brain" pull -q --ff-only origin master
+git -C "$t/product" remote set-url origin "$t/nao-existe.git"
+qexpect "remoto inacessível não é sucesso -> 2"             "$(drift "$t" --change chg)" "2|SYNC_FAILURE:product "
+git -C "$t/product" remote set-url origin "$t/product.git"
+qexpect "change arquivada sem card -> 0 (ausência esperada)" "$(drift "$t" --change velha)" "0|CARD_ABSENT_EXPECTED:brain "
+qexpect "change inexistente -> INCONSISTENCY"               "$(drift "$t" --change fantasma)" "1|INCONSISTENCY:product "
+dkanban "$t" '## A Fazer\n\n## Fazendo\n- [ ] `velha` card\n\n## Feito\n- [x] `chg` card\n'
+qexpect "arquivada com card em Fazendo -> INCONSISTENCY"    "$(drift "$t" --change velha)" "1|INCONSISTENCY:brain "
+qexpect "ativa com card em Feito -> INCONSISTENCY"          "$(drift "$t" --change chg)" "1|INCONSISTENCY:brain "
+dkanban "$t" '## A Fazer\n\n## Fazendo\n\n## Feito\n'
+qexpect "ativa sem card -> INCONSISTENCY"                   "$(drift "$t" --change chg)" "1|INCONSISTENCY:brain "
+rm -rf "$t"
+
 # ---- plugin manifest — must be loadable (regression guard for the 1.8.2 fallback bug) ----
 echo "plugin manifest — must be valid & loadable:"
 python3 "$(dirname "$0")/validate-manifests.py" >/dev/null 2>&1

@@ -31,6 +31,27 @@ Follow the repo's `CLAUDE.md` for conventions and output language (PT-BR).
    `openspec new change` + artifacts). That flow applies `config.yaml`, so the proposal is generated
    with the `**Tamanho · Trilha**` line and minimal scope. Produce `proposal.md` + `tasks.md`; on
    **Full track** also `design.md` (and `specs/` when capabilities change).
+3b. **Traceability (portfólio G5 -> change).** Add these fields to `proposal.md`, one per line, right
+   after the `**Tamanho · Trilha**` line:
+   ```
+   **Iniciativa:** INI-03, INI-07        (or: nenhuma — <justificativa>)
+   **Gaps:** GAP-101, GAP-102            (or: nenhum)
+   **Decisões:** <refs>                  (optional)
+   **Evidências:** <refs>                (optional)
+   **Origem:** <change-pai>              (only for a change born from a split)
+   ```
+   - Ask the user which initiative(s) the change serves; never guess an ID. A maintenance or
+     infrastructure change with no initiative is fine: write `nenhuma — <why>`.
+   - List only the gaps this change actually covers. On a split (step 2b) each child gets `**Origem:**`
+     and its own subset — never copy the parent's whole list into every child.
+   - Declaring a gap does not close it: closing is a decision recorded in the G5, not here.
+   - Verify (exit 1 = invalid reference, exit 2 = could not verify — neither is a pass):
+     ```
+     python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check-traceability.py" \
+       --openspec <workspace>/menthoros-product/openspec \
+       --g5 "<workspace>/menthoros-brain/10-Product/Audits/menthoros-as-is/g5" --require <change-id>
+     ```
+     Reverse lookup, active and archived: add `--query GAP-101` (or `INI-03`).
 4. **Full track — reviews before handoff:**
    - **Product (`product-reviewer`):** review the proposal through the coach lens — does it optimize the
      coach (treinador) routine and preserve coach-in-the-loop? Verdict Go/Refine/Reconsider; fold into the proposal.
