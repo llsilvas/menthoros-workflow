@@ -21,8 +21,15 @@ genuinely ambiguous):
    cross-model pass with **Codex** over the spec (outside the Claude quota) — it challenges the proposal's
    assumptions, tradeoffs and design choices instead of just checking DoR boxes. Consolidate both: a gap
    flagged by **both** Claude and Codex is a strong signal (raise its priority); where they diverge,
-   investigate before dismissing. If either verdict is **NOT READY** / surfaces a Critical gap, STOP and
-   report the gaps — do not open a branch for an unready spec.
+   investigate before dismissing. If either verdict is **NOT READY** (at least one Critical or Major gap —
+   see the `spec-reviewer`'s "Severity and verdict"), STOP and report the gaps — do not open a branch for
+   an unready spec.
+
+   **A corrected spec has no verdict.** Any edit to the spec after a review — including one made to close
+   that review's gaps — voids the verdict. Before step 3, run the `spec-reviewer` again over the corrected
+   spec (and Codex again, when reachable), and report each verdict together with the spec commit it was
+   given on. Contesting a finding does not close it: only a new pass by a reviewer that reads the code
+   does. The author does not approve their own correction.
 
    **The Codex pass is mandatory on every track, Fast included.** It used to be optional on Fast, and the
    record killed that: on `add-coach-settings-page` (XS · Fast) it caught a **blocker** — an acceptance
@@ -41,14 +48,18 @@ genuinely ambiguous):
    claim per review has been wrong so far, and accepting it would have written a false rationale into the
    repo permanently.
 
-   **Codex unreachable — DeepSeek fallback.** If Codex is not reachable at all (CLI missing/unauthenticated,
-   or the account hit its usage limit), run
-   `bash "${CLAUDE_PLUGIN_ROOT}/scripts/deepseek-review.sh" spec <path-to-change-dir>` instead of skipping
-   the pass (`spec`, not `adversarial`: there is no branch or diff yet at `init`) — needs `DEEPSEEK_API_KEY`
-   in the environment or in a `.env` at or above the cwd (`<workspace>/.env` serves every repo and worktree).
-   A non-zero exit means the pass did **not** run (65 = nothing to review, 69 = no key): report it, do not
-   count it as done.
-   Same verification discipline as the Codex pass: verdict + word cap, check every finding against the code.
+   **Codex unreachable — there is no document-only fallback.** If Codex is not reachable at all (CLI
+   missing/unauthenticated, or the account hit its usage limit), the cross-model pass did **not** run: say
+   so, do not count it as done, and do not substitute `deepseek-review.sh spec`. STOP and ask the user to
+   choose: wait for Codex, or waive the cross-model pass for this change. A waiver is the user's decision,
+   never the session's; record it in the proposal (`**Decisões:**`) with the date. The `spec-reviewer`
+   pass is still required and still gates.
+
+   Why (calibration of 2026-12-17, `menthoros-brain`, R11): a reviewer that only receives the spec
+   documents cannot check a premise against the code. Across 15 document-only reviews of specs with known
+   defects, none found the main defect; one model rejected every spec, the other approved almost all of
+   them. On `add-pwa-update-notice` the corrected spec was reviewed only by that fallback and the change
+   shipped with a defect the `spec-reviewer` finds in about a minute when it reads the installed library.
 3. Clean tree: if there are uncommitted changes, STOP and warn.
 4. **Worktree da change — nunca checkout no diretório principal.** HEAD é do diretório, não da sessão:
    um checkout no principal troca a branch de toda sessão que estiver nele (incidentes 2026-08-09 e
