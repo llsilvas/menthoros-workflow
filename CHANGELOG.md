@@ -3,6 +3,23 @@
 Todas as mudanças relevantes do `menthoros-workflow`. Formato: [Keep a Changelog](https://keepachangelog.com/),
 versionamento [SemVer](https://semver.org/).
 
+## [Unreleased]
+### Changed
+- `spec-reviewer`: new "Severity and verdict" section. Gaps are classified Critical / Major / Minor and the
+  verdict is **NOT READY only with at least one Critical or Major**; Minor-only is READY. The reviewer
+  starts from the spec's decisions, checks the premise each one depends on in the code, and closes with the
+  decisions checked (`sustains` / `does not sustain`). Before, the gate returned NOT READY on every spec in
+  the R11 calibration, including the control.
+- `/implement init` (Mode A, step 2): **a corrected spec has no verdict** — any edit after a review voids
+  it, and the `spec-reviewer` (plus Codex, when reachable) runs again before the branch is opened.
+  Contesting a finding no longer closes it.
+### Removed
+- `/implement init`: the DeepSeek `spec` fallback for an unreachable Codex. With Codex down the
+  cross-model pass is reported as not run and the user chooses to wait or to waive it. The script's `spec`
+  mode and its tests stay; `/qa` keeps its DeepSeek fallback over the diff.
+
+Evidence: `menthoros-brain/10-Product/Engineering Workflow/R11-Spec Harness/calibracao/resultados/pontuacao-r4.md`.
+
 ## [1.10.0] — 2026-11-04
 ### Changed
 - `/implement init` creates a **git worktree per change** (`<workspace>/.worktrees/<repo>-<change-id>`, from
