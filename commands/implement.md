@@ -31,6 +31,12 @@ genuinely ambiguous):
    given on. Contesting a finding does not close it: only a new pass by a reviewer that reads the code
    does. The author does not approve their own correction.
 
+   **READY does not discard the Minor gaps.** Before step 3, give every Minor gap a destination and
+   report which went where: either it becomes a task in `tasks.md` (with its `verify:` line, in step 6),
+   or the user dismisses it explicitly. Never drop one silently. A gap raised by both reviewers, or one
+   the reviewer describes as producing wrong behavior, is not Minor whatever its label: treat it as
+   Major and STOP.
+
    **The Codex pass is mandatory on every track, Fast included.** It used to be optional on Fast, and the
    record killed that: on `add-coach-settings-page` (XS · Fast) it caught a **blocker** — an acceptance
    criterion describing a flow that the previously-merged change had made unreachable, because the layout

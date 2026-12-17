@@ -3,7 +3,7 @@
 Todas as mudanças relevantes do `menthoros-workflow`. Formato: [Keep a Changelog](https://keepachangelog.com/),
 versionamento [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.10.1] — 2026-12-17
 ### Changed
 - `spec-reviewer`: new "Severity and verdict" section. Gaps are classified Critical / Major / Minor and the
   verdict is **NOT READY only with at least one Critical or Major**; Minor-only is READY. The reviewer
@@ -13,6 +13,8 @@ versionamento [SemVer](https://semver.org/).
 - `/implement init` (Mode A, step 2): **a corrected spec has no verdict** — any edit after a review voids
   it, and the `spec-reviewer` (plus Codex, when reachable) runs again before the branch is opened.
   Contesting a finding no longer closes it.
+- `/implement init` (Mode A, step 2): on READY, every Minor gap becomes a task in `tasks.md` or is dismissed
+  by the user; a gap raised by both reviewers, or described as producing wrong behavior, is treated as Major.
 ### Removed
 - `/implement init`: the DeepSeek `spec` fallback for an unreachable Codex. With Codex down the
   cross-model pass is reported as not run and the user chooses to wait or to waive it. The script's `spec`
