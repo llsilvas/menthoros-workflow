@@ -11,7 +11,7 @@
       "name": "menthoros-workflow",
       "description": "OpenSpec-first workflow: change/implement/qa/pr/done + reviewers + git guardrails (Spring backend and Vite frontend).",
       "source": "./",
-      "version": "1.10.1",
+      "version": "1.10.2",
       "category": "development"
     }
   ]

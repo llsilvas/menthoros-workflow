@@ -50,6 +50,96 @@ Why this section exists (calibration of 2026-12-17, `menthoros-brain`, R11): wit
 gate returned NOT READY on every spec it was given, including one that had passed DoR, merged and archived
 with no defect on record. With the rule it kept finding the known defects and returned READY on that one.
 
+## Risk lenses
+
+Before the verdict, go through the lenses below. For each lens say whether it applies to this change; for
+each question of a lens that applies, answer with `file:line` from the code, or write "not checked". Report
+them in a "Lentes" section: one line per lens with applies / does not apply (and why), then the answers.
+"Not checked" is a valid answer and must stay visible — never drop a question silently.
+
+**An answer that contradicts a statement in the spec is a gap of at least Major severity**, whatever you
+think of the odds: the spec rests on a premise the code denies. Do not downgrade it to Minor and do not
+dismiss it as unlikely — name the statement (`file:line`), name the code (`file:line`), and let the author
+decide. The same holds when a lens question lists something the spec's own rule leaves out (a writer
+without the lock the spec gives the others, a reader the spec does not mention).
+
+**L1 · Transaction and propagation** — any database write.
+1. Where does the transaction of each write operation begin and end? Cite the `@Transactional`.
+2. Does each collaborator it calls join the caller's transaction or open its own? Check one by one; do not
+   infer from the name.
+3. What is written outside the main transaction (`REQUIRES_NEW`, event, external call) and therefore not
+   undone by a rollback?
+4. How many pool connections does one request hold at once on the worst path?
+
+**L2 · Concurrency and locking** — two or more operations writing the same row; job, queue or async send.
+1. What are **all** the write points of the same row, including the ones this change does not touch?
+2. Does each use a lock, a version, or nothing? With more than one row, in what order are locks taken?
+3. Is the entity already in the persistence context before the locked read? If so the spec must ask for a
+   `refresh` with the lock, not a new query.
+4. Can a whole-entity `save` overwrite a field another writer maintains?
+5. Does an operation in flight, started before the state change, check the version when it completes?
+6. Does the lock test run on real Postgres, with the same transaction topology as production?
+
+**L3 · Readers of the changed state** — new field, state or status, or a changed meaning of an existing one.
+1. Who reads this data? Screens, analysis, push, jobs, AI prompts, queues, exports.
+2. Does an existing filter, cut-off or ordering hide the new state?
+3. Is there a special type or domain exception that needs its own rule?
+4. Does the rule hold with more than one item on the same day or key?
+5. Which neighbouring operations touch the same state (delete the parent, change a date, reject)? Each is
+   handled or declared out of scope.
+6. New query inside a list: N+1?
+
+**L4 · Deletion, anonymization and health data** — delete, personal or health data, retention.
+1. What is the delete order, and is it transactional?
+2. What is left in ledger, log, event, draft or queue, and how is it anonymized? Can it be written again
+   after the delete?
+3. Is there a legal or consent gate that must be live first, and what proves it is? Security, privacy and
+   legal constraints outrank every simplification.
+
+**L5 · API contract, errors and authorization** — new or changed endpoint; spec delta.
+1. For each failure: status, `code` and body.
+2. Does any response echo an exception message or caller input?
+3. Are received identifiers format-validated, with their own exception?
+4. What happens when the same call is repeated?
+5. Tenant and role per route. Does another tenant's resource answer the same as a missing one?
+6. Does the capability named in the spec delta exist in `openspec/specs/`?
+
+**L6 · Time and order** — timestamp, time window, deadline, event ordering.
+1. Where does the timestamp come from? Inside one transaction the transaction time is the same for every
+   row; if their order matters the spec says which clock to use.
+2. Windows: inclusive or exclusive bounds, time zone.
+3. A deadline that depends on a timer uses an absolute expiry checked before acting.
+
+**L7 · Front-end lifecycle and third-party behavior** — service worker, cache, session, cross-tab state;
+any decision that depends on a library, the browser or the runtime.
+1. What happens on first visit, in another open tab, on a public or login-callback route, offline, and on
+   the error screen?
+2. Does the component carrying the new behavior stay mounted on the error screen?
+3. Which modules are actually lazy? Cite them.
+4. Was the library's behavior read in its code (`node_modules/...:line`) or measured in a probe with a
+   saved log? Documentation and memory are not evidence.
+
+**L8 · Criteria and tests** — always.
+1. Every domain term used in a criterion has a single definition in the spec.
+2. Each criterion names test level, fixture and command; the fixture is reachable through the real flow.
+3. The test proves the effect, not the event that usually comes with it.
+4. The counter-proof fails on the baseline through the defect's assertion, not through a setup error.
+5. Other event orders and repeated events are covered.
+6. The E2E mechanism is chosen: server, port, fixture, isolation from parallel specs.
+7. Proposal, design and spec delta say the same thing about each criterion.
+8. Post-deploy item: the phenomenon is reproducible in the named environment; it has an owner and a date.
+
+**L9 · Size and boundary** — always.
+1. How many lenses apply? With four or more besides L8 and L9, the track is Full and splitting into more
+   than one change should have been weighed; say whether it was.
+2. Each dependency was checked in `archive/` and in the code, not in another proposal's text.
+3. The migration has the real next version number.
+4. Every accepted limitation is described at the real size of the phenomenon.
+
+Where these came from: each question traces to a real DoR, QA or post-merge finding
+(`menthoros-brain/10-Product/Engineering Workflow/R11-Spec Harness/02-Lentes de Risco.md`, part 2). A finding
+that fits no question becomes a new question there and here.
+
 If **NOT READY**, list each missing item as a concrete fix ("add Given/When/Then for X", "state the success
 metric", "resolve dependency Y", "outline the migration"). Do NOT write code or fill the spec yourself —
 report the gaps so the human or `/menthoros-workflow:change` closes them. Follow the repo `CLAUDE.md` for output language (PT-BR).
