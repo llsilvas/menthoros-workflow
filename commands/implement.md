@@ -17,7 +17,13 @@ genuinely ambiguous):
 
 1. Resolve `<change-id>` (the OpenSpec spec name): validate via `openspec show <change-id>` or
    `menthoros-product/openspec/changes/<change-id>/`. If omitted, list the active changes and ask the user to pick.
-2. **Definition of Ready:** run the `spec-reviewer` over the change. In parallel, run an independent
+2. **Definition of Ready:** run the `spec-reviewer` over the change. **On Full track (Size ≥ M), the first
+   round is two `spec-reviewer` passes**, each in its own subagent with a fresh context, launched in
+   parallel and given the same request — neither sees the other's output. Take the **union** of their gaps:
+   a gap raised by either pass counts, and the round is NOT READY if either pass says so. One review is a
+   sample of a spec's defects, not the list of them: the same reviewer over the same spec returns a
+   different subset each run (R11 calibration, 2026-12-18), which is what turned DoR into many serial
+   rounds. Re-reviews after a correction need one pass. In parallel, run an independent
    cross-model pass with **Codex** over the spec (outside the Claude quota) — it challenges the proposal's
    assumptions, tradeoffs and design choices instead of just checking DoR boxes. Consolidate both: a gap
    flagged by **both** Claude and Codex is a strong signal (raise its priority); where they diverge,

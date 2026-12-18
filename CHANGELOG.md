@@ -3,6 +3,18 @@
 Todas as mudanças relevantes do `menthoros-workflow`. Formato: [Keep a Changelog](https://keepachangelog.com/),
 versionamento [SemVer](https://semver.org/).
 
+## [1.10.3] — 2026-12-18
+### Changed
+- `/implement init` (Mode A, step 2): on Full track the first DoR round is **two independent
+  `spec-reviewer` passes** in parallel, fresh context each, and the gaps are united. In the R11 calibration
+  four runs of the same reviewer over the same spec agreed on one finding only; each run is a sample.
+- `spec-reviewer`, lens L2.1: asks for every call site that saves or updates the entity, with `file:line`,
+  and whether the spec's rule covers each. The looser wording let the reviewer list only the writers that
+  touch the change's fields and miss two writers left without the lock.
+- `spec-reviewer`, lenses: one numbered answer per question, no merged summaries.
+
+Evidence: `menthoros-brain/10-Product/Engineering Workflow/R11-Spec Harness/calibracao/resultados/pontuacao-r7.md`.
+
 ## [1.10.2] — 2026-12-17
 ### Added
 - `spec-reviewer`: "Risk lenses" section — nine lenses (transaction, concurrency, readers of changed state,

@@ -54,8 +54,10 @@ with no defect on record. With the rule it kept finding the known defects and re
 
 Before the verdict, go through the lenses below. For each lens say whether it applies to this change; for
 each question of a lens that applies, answer with `file:line` from the code, or write "not checked". Report
-them in a "Lentes" section: one line per lens with applies / does not apply (and why), then the answers.
-"Not checked" is a valid answer and must stay visible — never drop a question silently.
+them in a "Lentes" section: one line per lens with applies / does not apply (and why), then, for a lens
+that applies, **one numbered answer per question** (`L2.1`, `L2.2`, …) — do not merge questions into a
+summary and do not answer a narrower question than the one asked. "Not checked" is a valid answer and must
+stay visible — never drop a question silently.
 
 **An answer that contradicts a statement in the spec is a gap of at least Major severity**, whatever you
 think of the odds: the spec rests on a premise the code denies. Do not downgrade it to Minor and do not
@@ -72,7 +74,10 @@ without the lock the spec gives the others, a reader the spec does not mention).
 4. How many pool connections does one request hold at once on the worst path?
 
 **L2 · Concurrency and locking** — two or more operations writing the same row; job, queue or async send.
-1. What are **all** the write points of the same row, including the ones this change does not touch?
+1. List **every** call site that saves or updates the entity this change writes to, each with `file:line`
+   — search the repository's `save`/update methods and directed updates, do not stop at the ones that touch
+   this change's fields. Then mark, for each, whether the spec's rule (lock, version, check) covers it. A
+   writer the rule leaves out is a gap.
 2. Does each use a lock, a version, or nothing? With more than one row, in what order are locks taken?
 3. Is the entity already in the persistence context before the locked read? If so the spec must ask for a
    `refresh` with the lock, not a new query.
