@@ -3,6 +3,15 @@
 Todas as mudanças relevantes do `menthoros-workflow`. Formato: [Keep a Changelog](https://keepachangelog.com/),
 versionamento [SemVer](https://semver.org/).
 
+## [1.10.4] — 2026-12-18
+### Changed
+- `spec-reviewer`, lenses: four questions added or widened from findings confirmed in the code of
+  `add-injury-clearance-flow` on 2026-12-18 — user free text reaching an AI prompt (L3.7), an error swallowed
+  on the real client path (L5.7), a partial payload nulling a field (L2.4), unsaved or debounced input lost
+  when a new control navigates (L7.2).
+
+Evidence: `menthoros-brain/10-Product/Engineering Workflow/R11-Spec Harness/calibracao/resultados/confirmacao-achados-injury-20261218.md`.
+
 ## [1.10.3] — 2026-12-18
 ### Changed
 - `/implement init` (Mode A, step 2): on Full track the first DoR round is **two independent

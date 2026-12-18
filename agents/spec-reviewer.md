@@ -81,7 +81,8 @@ without the lock the spec gives the others, a reader the spec does not mention).
 2. Does each use a lock, a version, or nothing? With more than one row, in what order are locks taken?
 3. Is the entity already in the persistence context before the locked read? If so the spec must ask for a
    `refresh` with the lock, not a new query.
-4. Can a whole-entity `save` overwrite a field another writer maintains?
+4. Can a whole-entity `save`, or a partial payload that leaves a field out, overwrite or null a field
+   another writer maintains?
 5. Does an operation in flight, started before the state change, check the version when it completes?
 6. Does the lock test run on real Postgres, with the same transaction topology as production?
 
@@ -93,6 +94,8 @@ without the lock the spec gives the others, a reader the spec does not mention).
 5. Which neighbouring operations touch the same state (delete the parent, change a date, reject)? Each is
    handled or declared out of scope.
 6. New query inside a list: N+1?
+7. Does user-written free text reach an AI prompt through this change, or become easier to rewrite? How is
+   it neutralized there (delimited as data, single line, length cap)?
 
 **L4 · Deletion, anonymization and health data** — delete, personal or health data, retention.
 1. What is the delete order, and is it transactional?
@@ -108,6 +111,9 @@ without the lock the spec gives the others, a reader the spec does not mention).
 4. What happens when the same call is repeated?
 5. Tenant and role per route. Does another tenant's resource answer the same as a missing one?
 6. Does the capability named in the spec delta exist in `openspec/specs/`?
+7. On the real client path, does every layer between the call and the screen (hook, wrapper, list page)
+   propagate the error the criterion depends on, or does one of them catch it? Name the test that goes
+   through that path, not through the component alone.
 
 **L6 · Time and order** — timestamp, time window, deadline, event ordering.
 1. Where does the timestamp come from? Inside one transaction the transaction time is the same for every
@@ -119,7 +125,8 @@ without the lock the spec gives the others, a reader the spec does not mention).
 any decision that depends on a library, the browser or the runtime.
 1. What happens on first visit, in another open tab, on a public or login-callback route, offline, and on
    the error screen?
-2. Does the component carrying the new behavior stay mounted on the error screen?
+2. Does the component carrying the new behavior stay mounted on the error screen? If a new control
+   navigates away, what happens to input that is unsaved or still waiting on a debounce?
 3. Which modules are actually lazy? Cite them.
 4. Was the library's behavior read in its code (`node_modules/...:line`) or measured in a probe with a
    saved log? Documentation and memory are not evidence.
