@@ -3,6 +3,18 @@
 Todas as mudanças relevantes do `menthoros-workflow`. Formato: [Keep a Changelog](https://keepachangelog.com/),
 versionamento [SemVer](https://semver.org/).
 
+## [1.10.2] — 2026-12-17
+### Added
+- `spec-reviewer`: "Risk lenses" section — nine lenses (transaction, concurrency, readers of changed state,
+  deletion/health data, API contract, time, front-end lifecycle, criteria and tests, size) with the questions
+  the reviewer answers with `file:line` or "not checked" before the verdict, reported in a "Lentes" section.
+  An answer that contradicts a statement in the spec is at least Major. In the R11 calibration the lenses
+  led the reviewer to two facts no review had reached (a `REQUIRES_NEW` write outside the transaction the
+  spec claimed; two writers of a row left without the lock), kept the control READY, and cost 30–60% more
+  time per review. Tested in-sample only.
+
+Evidence: `menthoros-brain/10-Product/Engineering Workflow/R11-Spec Harness/calibracao/resultados/pontuacao-r6.md`.
+
 ## [1.10.1] — 2026-12-17
 ### Changed
 - `spec-reviewer`: new "Severity and verdict" section. Gaps are classified Critical / Major / Minor and the
