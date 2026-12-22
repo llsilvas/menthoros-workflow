@@ -31,17 +31,36 @@ genuinely ambiguous):
    see the `spec-reviewer`'s "Severity and verdict"), STOP and report the gaps — do not open a branch for
    an unready spec.
 
-   **A corrected spec has no verdict.** Any edit to the spec after a review — including one made to close
-   that review's gaps — voids the verdict. Before step 3, run the `spec-reviewer` again over the corrected
-   spec (and Codex again, when reachable), and report each verdict together with the spec commit it was
-   given on. Contesting a finding does not close it: only a new pass by a reviewer that reads the code
-   does. The author does not approve their own correction.
+   **A spec whose content changed has no verdict.** A verdict belongs to the spec commit it was given on.
+   Before step 3, diff the change directory from that commit to now (`git diff <verdict-sha> -- <change dir>`,
+   which also shows uncommitted edits) and classify every edit:
+   - **Voids the verdict:** anything that changes what gets built or how it is proven — a decision, a
+     premise, an acceptance criterion, scope or non-goals, the contract, data or migration, rollback; in
+     `tasks.md`, a task that adds, removes or weakens behavior relative to the spec. This includes edits made
+     to close a review's Critical or Major gaps.
+   - **Does not void it:** giving a Minor gap its destination in `tasks.md`; filling in a missing item that
+     does not change what gets built (e.g. a success metric or a one-line rollback on an XS fix); the plan refinement of step 6
+     (order, dependencies, `verify:` lines); a dated record of a decision, waiver or verdict that changes
+     nothing above; typos and formatting.
+   - In doubt, it voids.
+
+   When it is void, run the `spec-reviewer` again over the corrected spec (and Codex again, when
+   reachable). Report each verdict with its spec commit and, when edits came after it, the list of them and
+   why they do not void it. Contesting a finding does not close it: only a new pass by a reviewer that reads
+   the code does. The author does not approve their own correction.
 
    **READY does not discard the Minor gaps.** Before step 3, give every Minor gap a destination and
    report which went where: either it becomes a task in `tasks.md` (with its `verify:` line, in step 6),
-   or the user dismisses it explicitly. Never drop one silently. A gap raised by both reviewers, or one
-   the reviewer describes as producing wrong behavior, is not Minor whatever its label: treat it as
-   Major and STOP.
+   or the user dismisses it explicitly. Never drop one silently. **Do not rewrite the
+   spec to close a Minor:** an edit that changes its content opens a new round for a gap that did not block.
+
+   **Two reviewers raising the same gap raises its priority, not its severity.** Treat a gap as Major and
+   STOP, whatever its label, when it hits a decision, a premise or an acceptance criterion, or when the
+   reviewer describes it as producing wrong behavior. Otherwise it stays Minor even if both raised it.
+
+   Why (out-of-sample test of 2026-12-18, R11): with "any edit voids the verdict" plus "every Minor gets a
+   destination" plus "raised by both is Major", an S-size fix went through six DoR rounds, the last five
+   already READY.
 
    **The Codex pass is mandatory on every track, Fast included.** It used to be optional on Fast, and the
    record killed that: on `add-coach-settings-page` (XS · Fast) it caught a **blocker** — an acceptance

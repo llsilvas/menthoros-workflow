@@ -52,6 +52,16 @@ Follow the repo's `CLAUDE.md` for conventions and output language (PT-BR).
        --g5 "<workspace>/menthoros-brain/10-Product/Audits/menthoros-as-is/g5" --require <change-id>
      ```
      Reverse lookup, active and archived: add `--query GAP-101` (or `INI-03`).
+3c. **Check the premises now (every track).** List each claim about the current code, a library or a route
+   that a decision or an acceptance criterion depends on, including the ones that came from an Engineering
+   Handoff, an issue or the user. Open the code at the current HEAD and confirm each one; cite
+   `file:line@commit` next to the decision.
+   - A premise that can be checked in the code is **never deferred to a task** ("confirm whether X calls Y"
+     is not a task) nor left in "Open Questions".
+   - "Who is affected" is a premise: cite the route and the role that reaches it.
+   - False: fix the decision before finishing the artifacts, and tell the user what the source had wrong.
+   - Only what the code cannot answer (production data, runtime behavior, a product decision) goes to
+     "Open Questions & Assumptions", with who answers it. If the repo needed is not available, say so there.
 4. **Full track — reviews before handoff:**
    - **Product (`product-reviewer`):** review the proposal through the coach lens — does it optimize the
      coach (treinador) routine and preserve coach-in-the-loop? Verdict Go/Refine/Reconsider; fold into the proposal.
@@ -63,3 +73,7 @@ Follow the repo's `CLAUDE.md` for conventions and output language (PT-BR).
      never-implemented `the-fool`; the DoR check stays with `spec-reviewer` in `/menthoros-workflow:implement init`.)
 5. **Hand off** — report the change path and the next commands:
    `/menthoros-workflow:implement init <change-id>` -> `/menthoros-workflow:implement run <change-id>` (add `--step` on Full) -> `/menthoros-workflow:qa` -> `/menthoros-workflow:pr <change-id>` -> `/menthoros-workflow:done <change-id>`.
+   **Review on another machine** (e.g. the Hermes intent review against the handoff): it only sees the
+   remote. Before giving the user a prompt that cites a spec commit, run `git fetch` and check that
+   `git branch -r --contains <sha>` lists `origin/master`. If it does not, do not give the prompt: say the
+   commit is local only and ask the user to push. Take the SHA after the push — a rebase rewrites it.

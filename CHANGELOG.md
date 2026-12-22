@@ -3,6 +3,20 @@
 Todas as mudanças relevantes do `menthoros-workflow`. Formato: [Keep a Changelog](https://keepachangelog.com/),
 versionamento [SemVer](https://semver.org/).
 
+## [1.10.5] — 2026-12-22
+### Changed
+- `/implement init` (Mode A, step 2): only an edit that changes what gets built or how it is proven voids
+  the DoR verdict; giving a Minor its destination and refining the plan do not. In doubt, it voids.
+- `/implement init` (Mode A, step 2): a gap raised by both reviewers is Major only when it hits a decision, a
+  premise or a criterion, or produces wrong behavior. Replaces the 1.10.1 rule that escalated it always.
+- `/change`: the review prompt for another machine is given only after the spec commit is on the remote.
+### Added
+- `/change`, step 3c: every premise the code can answer is checked before the spec is finished, never
+  deferred to a task; "who is affected" needs route and role.
+
+Together the 1.10.1 rules did not terminate: an S-size fix took six rounds, the last five READY.
+Evidence: `menthoros-brain/10-Product/Engineering Workflow/R11-Spec Harness/teste-fora-da-amostra/00-Registro do Teste.md`.
+
 ## [1.10.4] — 2026-12-18
 ### Changed
 - `spec-reviewer`, lenses: four questions added or widened from findings confirmed in the code of
