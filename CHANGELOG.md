@@ -3,6 +3,22 @@
 Todas as mudanças relevantes do `menthoros-workflow`. Formato: [Keep a Changelog](https://keepachangelog.com/),
 versionamento [SemVer](https://semver.org/).
 
+## [1.11.0] — 2026-12-26
+### Added
+- `scripts/review-log.py`: saves every DoR and QA review in full at `menthoros-product/reviews/<change-id>/`
+  and answers whether the DoR holds for the spec as it is now. The verdict is tied to a hash of
+  `proposal.md`, `design.md` and `specs/**`, not to a commit: rewriting history keeps it, editing the spec
+  does not. `waive` records a founder waiver with the quote; `carry` declares an edit that voids nothing.
+### Changed
+- `/implement`: records each review, and checks the DoR in `init`, in a single task and in `run`. Waivers and
+  verdicts are no longer written in `proposal.md`, which changed the very content they referred to.
+- `/pr`: requires a valid, committed DoR record and shows waivers and declared edits in the PR body.
+- `/qa`: records its reviews (not a gate). Its text said the reviewers run on Haiku; they run on Sonnet.
+- `spec-reviewer`: ends with a `VEREDITO:` line and does not read earlier reviews.
+
+Nothing is blocked by a hook yet: enforcement on PR creation comes after the record proves itself in a real
+change (R10-ENG-017/019). Design: `menthoros-brain/10-Product/Engineering Workflow/R10-Agentic Delivery Readiness/31-Proposta Tecnica - ENG-017 e ENG-019.md`.
+
 ## [1.10.5] — 2026-12-22
 ### Changed
 - `/implement init` (Mode A, step 2): only an edit that changes what gets built or how it is proven voids

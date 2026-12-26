@@ -11,7 +11,7 @@ Detect the stack from the cwd and run the gate over the diff vs `develop`, in PA
 
 ### Cross-model layer (Codex) — reliability without spending the Claude quota
 
-The Claude reviewers above run on **Haiku** (cheap). To catch the blind spots a single model family shares
+The Claude reviewers above run on **Sonnet**. To catch the blind spots a single model family shares
 (Claude reviewing Claude), add an **independent cross-model pass with Codex** — it runs on the OpenAI account,
 **outside the Claude token budget**. **This pass is mandatory, not conditional on the plugin** — if the
 `/codex:*` command is not reachable, fall back to `codex exec` with the diff commands in the prompt.
@@ -28,8 +28,7 @@ The Claude reviewers above run on **Haiku** (cheap). To catch the blind spots a 
   face value gets written into the repo as a permanent comment.
 
 **Convergence rule:** a finding where **Claude and Codex agree is a strong signal** (raise its priority); where
-they diverge, investigate before dismissing. This is the cheap reliability lever while the deeper Claude tiers
-(Sonnet/Opus) are constrained by quota.
+they diverge, investigate before dismissing.
 
 **Codex unreachable — DeepSeek fallback.** If neither `/codex:*` nor `codex exec` is reachable (CLI not
 installed, not authenticated, or errors out), do NOT silently skip the cross-model pass — run
@@ -39,6 +38,14 @@ the environment or a `.env` above the repo. Same discipline as Codex: cap the wo
 does, `--max-words` to change it), never accept a finding without checking it against the code, and treat
 Claude+DeepSeek agreement as a strong signal exactly like Claude+Codex. This keeps a second model in the
 gate at all times — Codex first, DeepSeek only when Codex is down, never both by default (cost/latency).
+
+### Record the reviews
+
+Record the final message of every reviewer that ran, in full and unedited, with the commit it reviewed:
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/review-log.py" record --product <workspace>/menthoros-product --change <change-id> --gate qa --round <n> --reviewer <name> --commit <sha> --file <file>`.
+With `codex exec`, `-o <file>` saves only the final message. Then commit `reviews/<change-id>/` in
+`menthoros-product` by explicit path. This is a record for later measurement, not a gate: if it fails,
+report it and go on.
 
 (Also reinforce with the native `/review` and `/security-review` if installed.)
 
