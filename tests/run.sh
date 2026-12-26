@@ -574,6 +574,126 @@ dkanban "$t" '## A Fazer\n\n## Fazendo\n\n## Feito\n'
 qexpect "ativa sem card -> INCONSISTENCY"                   "$(drift "$t" --change chg)" "1|INCONSISTENCY:brain "
 rm -rf "$t"
 
+# ---- review-log — pareceres gravados e veredito preso ao conteúdo da spec (R10-ENG-017/019) ----
+echo "review-log — pareceres e veredito do DoR:"
+rfix(){ # $1=Full|Fast -> ecoa um menthoros-product com a change `chg` commitada
+  local t; t="$(newrepo master)"
+  mkdir -p "$t/openspec/changes/chg/specs/cap"
+  printf '# P\n\n**Tamanho:** M · **Trilha:** %s (motivo)\n' "$1" > "$t/openspec/changes/chg/proposal.md"
+  echo d > "$t/openspec/changes/chg/design.md"; echo s > "$t/openspec/changes/chg/specs/cap/spec.md"
+  echo '- [ ] 1.1 A' > "$t/openspec/changes/chg/tasks.md"
+  git -C "$t" add . && git -C "$t" commit -q -m spec
+  echo "$t"
+}
+rl(){ # $1=raiz $2=subcomando, resto=args -> exit code
+  local t="$1" c="$2"; shift 2
+  python3 "$SCRIPTS/review-log.py" "$c" --product "$t" --change chg "$@" >/dev/null 2>&1; echo $?
+}
+rrec(){ # $1=raiz $2=rodada $3=revisor $4=última linha do parecer -> exit code
+  printf 'achado em a.java:1\n\n%s\n' "$4" | python3 "$SCRIPTS/review-log.py" record --product "$1" --change chg \
+    --gate dor --round "$2" --reviewer "$3" --file - >/dev/null 2>&1; echo $?
+}
+rout(){ python3 "$SCRIPTS/review-log.py" check --product "$1" --change chg 2>&1; }
+R="VEREDITO: READY"; N="VEREDITO: NOT READY"
+
+t="$(rfix Fast)"
+qexpect "sem registro -> 1"                                    "$(rl "$t" check)" 1
+qexpect "record grava"                                         "$(rrec "$t" 1 spec-reviewer "$N")" 0
+qexpect "CA1 última rodada NOT READY -> 1"                     "$(rl "$t" check)" 1
+qexpect "carry sem READY anterior é recusado"                  "$(rl "$t" carry --reason x)" 1
+echo v2 >> "$t/openspec/changes/chg/proposal.md"
+qexpect "rodada nova com READY do spec-reviewer"               "$(rrec "$t" 2 spec-reviewer "$R")" 0
+qexpect "Codex sem parecer nem dispensa -> 1"                  "$(rl "$t" check)" 1
+qexpect "record do Codex"                                      "$(rrec "$t" 2 codex "$R")" 0
+qexpect "CA2 READY dos dois no conteúdo atual -> 0"            "$(rl "$t" check)" 0
+echo '- [x] 1.1 A' > "$t/openspec/changes/chg/tasks.md"
+qexpect "CA3 edição só em tasks.md continua válida"            "$(rl "$t" check)" 0
+echo x > "$t/openspec/changes/chg/specs/.DS_Store"
+qexpect "arquivo que não é .md em specs/ não invalida"         "$(rl "$t" check)" 0
+qexpect "CA10 registro não commitado: --committed -> 1"        "$(rl "$t" check --committed)" 1
+git -C "$t" add reviews && git -C "$t" commit -q -m reviews
+qexpect "CA10 registro commitado: --committed -> 0"            "$(rl "$t" check --committed)" 0
+git -C "$t" commit -q --amend -m "outro SHA, mesmo conteúdo"
+qexpect "CA5 commit reescrito, mesmo conteúdo -> 0"            "$(rl "$t" check)" 0
+cp "$t/openspec/changes/chg/design.md" "$t/d.bak"
+for f in proposal.md design.md specs/cap/spec.md; do
+  cp "$t/openspec/changes/chg/$f" "$t/f.bak"; echo mudou >> "$t/openspec/changes/chg/$f"
+  qexpect "CA4 edição em $f invalida -> 1"                     "$(rl "$t" check)" 1
+  cp "$t/f.bak" "$t/openspec/changes/chg/$f"
+done
+rm "$t/openspec/changes/chg/design.md"
+qexpect "CA4 remover design.md invalida -> 1"                  "$(rl "$t" check)" 1
+cp "$t/d.bak" "$t/openspec/changes/chg/design.md"
+echo typo >> "$t/openspec/changes/chg/design.md"
+qexpect "carry exige motivo"                                   "$(rl "$t" carry --reason ' ')" 1
+qexpect "carry sobre READY válido"                             "$(rl "$t" carry --reason 'erro de digitação')" 0
+qexpect "CA4 com carry -> 0"                                   "$(rl "$t" check)" 0
+qexpect "carry lista o arquivo alterado e aparece no check"    "$(rout "$t" | grep -c 'design.md')" 1
+echo typo2 >> "$t/openspec/changes/chg/proposal.md"
+qexpect "edição depois do carry invalida de novo"              "$(rl "$t" check)" 1
+qexpect "carry encadeado"                                      "$(rl "$t" carry --reason 'outro ajuste')" 0
+qexpect "carry encadeado -> 0"                                 "$(rl "$t" check)" 0
+qexpect "parecer NOT READY sobre o conteúdo levado por carry"  "$(rrec "$t" 3 spec-reviewer "$N")" 0
+qexpect "rodada nova vence o carry -> 1"                       "$(rl "$t" check)" 1
+rm -rf "$t"
+
+t="$(rfix Full)"
+rrec "$t" 1 spec-reviewer "$R" >/dev/null; rrec "$t" 1 codex "$R" >/dev/null
+qexpect "CA7 Full com um só parecer na 1ª rodada -> 1"         "$(rl "$t" check)" 1
+rrec "$t" 1 spec-reviewer "$N" >/dev/null
+qexpect "CA6 dois pareceres, um NOT READY -> 1"                "$(rl "$t" check)" 1
+qexpect "record não sobrescreve: três arquivos"                "$(ls "$t/reviews/chg" | wc -l | tr -d ' ')" 3
+echo v2 >> "$t/openspec/changes/chg/proposal.md"
+qexpect "rodada antiga com outro conteúdo é recusada"          "$(rrec "$t" 1 spec-reviewer "$R")" 1
+qexpect "rodada que pula número é recusada"                    "$(rrec "$t" 3 spec-reviewer "$R")" 1
+rrec "$t" 2 spec-reviewer "$R" >/dev/null
+qexpect "READY do Codex não passa para conteúdo novo -> 1"     "$(rl "$t" check)" 1
+qexpect "dispensa exige a frase do fundador"                   "$(rl "$t" waive --reviewer codex --quote '' --reason cota)" 1
+qexpect "dispensa do Codex"                                    "$(rl "$t" waive --reviewer codex --quote 'pode dispensar' --reason cota)" 0
+qexpect "CA8 Codex dispensado -> 0"                            "$(rl "$t" check)" 0
+qexpect "CA8 a dispensa aparece na saída"                      "$(rout "$t" | grep -c 'pode dispensar')" 1
+rrec "$t" 2 codex "$N" >/dev/null
+qexpect "dispensa anterior não anula NOT READY do Codex -> 1"  "$(rl "$t" check)" 1
+rl "$t" waive --reviewer codex --quote 'segue assim' --reason 'achado aceito' >/dev/null
+qexpect "dispensa posterior ao NOT READY, mesmo conteúdo -> 0" "$(rl "$t" check)" 0
+echo v3 >> "$t/openspec/changes/chg/proposal.md"; rrec "$t" 3 spec-reviewer "$N" >/dev/null
+rl "$t" waive --reviewer spec-reviewer --quote 'aceito o risco' --reason r >/dev/null
+qexpect "NOT READY dispensado para este conteúdo -> 0"         "$(rl "$t" check)" 0
+echo v4 >> "$t/openspec/changes/chg/proposal.md"; rrec "$t" 4 spec-reviewer "$N" >/dev/null
+qexpect "dispensa do spec-reviewer não vale para outro conteúdo" "$(rl "$t" check)" 1
+rm -rf "$t"
+
+t="$(rfix Fast)"
+rrec "$t" 1 spec-reviewer "$R" >/dev/null; rrec "$t" 1 codex "$N" >/dev/null; rrec "$t" 2 spec-reviewer "$R" >/dev/null
+qexpect "NOT READY do Codex não some numa rodada sem ele -> 1" "$(rl "$t" check)" 1
+rrec "$t" 2 codex "$R" >/dev/null
+qexpect "o Codex revê o mesmo conteúdo e aprova -> 0"          "$(rl "$t" check)" 0
+rm -rf "$t"
+
+t="$(rfix Fast)"
+qexpect "CA9 parecer sem VEREDITO é recusado"                  "$(rrec "$t" 1 spec-reviewer 'parece bom')" 1
+qexpect "CA9 veredito fora da última linha é recusado"         "$(rrec "$t" 1 spec-reviewer "$R
+obs")" 1
+qexpect "CA9 nada foi gravado"                                 "$([ -e "$t/reviews" ] && echo existe || echo nada)" nada
+qexpect "veredito em negrito é aceito"                         "$(rrec "$t" 1 spec-reviewer '**VEREDITO: READY**')" 0
+qexpect "revisor com caminho no nome é recusado"               "$(rrec "$t" 1 ../x "$R")" 1
+qexpect "change inexistente -> 2" "$(python3 "$SCRIPTS/review-log.py" check --product "$t" --change nada >/dev/null 2>&1; echo $?)" 2
+qexpect "change-id com caminho -> 2" "$(python3 "$SCRIPTS/review-log.py" check --product "$t" --change ../chg >/dev/null 2>&1; echo $?)" 2
+echo lixo > "$t/reviews/chg/dor-r9-codex.md"
+qexpect "CA12 registro ilegível não é sucesso -> 2"            "$(rl "$t" check)" 2
+rm "$t/reviews/chg/dor-r9-codex.md"
+python3 -c 'print("x"*300000);print("VEREDITO: READY")' > "$t/big"
+qexpect "parecer gigante (log inteiro) é recusado"             "$(rl "$t" record --gate dor --round 1 --reviewer codex --file "$t/big")" 1
+echo 'Critical: nada' > "$t/qa.md"
+qexpect "qa exige o commit do código"                          "$(rl "$t" record --gate qa --round 1 --reviewer code-reviewer --file "$t/qa.md")" 1
+qexpect "qa grava sem linha de veredito"                       "$(rl "$t" record --gate qa --round 1 --reviewer code-reviewer --commit abc1234 --file "$t/qa.md")" 0
+rl "$t" waive --reviewer codex --quote ok --reason cota >/dev/null
+qexpect "registro de qa não interfere no DoR -> 0"             "$(rl "$t" check)" 0
+echo '# sem trilha' > "$t/openspec/changes/chg/proposal.md"
+rrec "$t" 2 spec-reviewer "$R" >/dev/null
+qexpect "trilha não identificada conta como Full -> 1"         "$(rl "$t" check)" 1
+rm -rf "$t"
+
 # ---- plugin manifest — must be loadable (regression guard for the 1.8.2 fallback bug) ----
 echo "plugin manifest — must be valid & loadable:"
 python3 "$(dirname "$0")/validate-manifests.py" >/dev/null 2>&1

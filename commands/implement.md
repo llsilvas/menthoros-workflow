@@ -31,9 +31,21 @@ genuinely ambiguous):
    see the `spec-reviewer`'s "Severity and verdict"), STOP and report the gaps — do not open a branch for
    an unready spec.
 
-   **A spec whose content changed has no verdict.** A verdict belongs to the spec commit it was given on.
-   Before step 3, diff the change directory from that commit to now (`git diff <verdict-sha> -- <change dir>`,
-   which also shows uncommitted edits) and classify every edit:
+   **Record every review, whatever its verdict.** Each reviewer ends with a last line `VEREDITO: READY` or
+   `VEREDITO: NOT READY`. Save its final message in full, unedited, to a temporary file and record it
+   before touching the spec:
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/review-log.py" record --product <workspace>/menthoros-product --change <change-id> --gate dor --round <n> --reviewer spec-reviewer|codex --file <file>`.
+   Reviewers of the same spec content share the round number; a corrected spec starts the next one. The
+   verdict is read from the text, never typed by the session, and it is tied to the spec content **on disk
+   when you record**, so do not edit the spec while a review is running. Exit `1` = refused, with the
+   reason: fix the cause (usually a missing last line — ask the reviewer again), never the review's text.
+   Reviews live in `menthoros-product/reviews/<change-id>/`; never pass that folder to a reviewer.
+
+   **A spec whose content changed has no verdict.** A verdict belongs to the content it was given on
+   (`proposal.md`, `design.md`, `specs/**`), not to a commit. Before step 3, run
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/review-log.py" check --product <workspace>/menthoros-product --change <change-id>`: exit `0` = the DoR holds for the spec as it is now; exit `1` =
+   it does not, and the output says why; exit `2` = could not verify, never a pass. `tasks.md` is outside
+   the hash, so review its edits yourself. When the content changed after a READY, classify every edit:
    - **Voids the verdict:** anything that changes what gets built or how it is proven — a decision, a
      premise, an acceptance criterion, scope or non-goals, the contract, data or migration, rollback; in
      `tasks.md`, a task that adds, removes or weakens behavior relative to the spec. This includes edits made
@@ -44,9 +56,10 @@ genuinely ambiguous):
      nothing above; typos and formatting.
    - In doubt, it voids.
 
-   When it is void, run the `spec-reviewer` again over the corrected spec (and Codex again, when
-   reachable). Report each verdict with its spec commit and, when edits came after it, the list of them and
-   why they do not void it. Contesting a finding does not close it: only a new pass by a reviewer that reads
+   When it is void, run the `spec-reviewer` again over the corrected spec, and Codex again. When no edit
+   voids it, declare that with
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/review-log.py" carry --product <workspace>/menthoros-product --change <change-id> --reason "<why no edit changes what gets built or how it is proven>"`;
+   the declaration is shown in the PR. Never use `carry` for an edit that closes a Critical or Major gap. Contesting a finding does not close it: only a new pass by a reviewer that reads
    the code does. The author does not approve their own correction.
 
    **READY does not discard the Minor gaps.** Before step 3, give every Minor gap a destination and
@@ -74,8 +87,9 @@ genuinely ambiguous):
    and the testable-acceptance-criteria check are non-negotiable.
 
    **Invocation:** `/codex:adversarial-review` when the plugin command is reachable; otherwise
-   `codex exec` with the spec paths. Ask for a verdict and a word cap — unbounded prompts make it echo
-   file contents instead of reviewing. Always verify a finding against the code before accepting it: one
+   `codex exec -o <file>` with the spec paths (`-o` saves only the final message, which is what gets
+   recorded). Ask for the last line `VEREDITO: READY` or `VEREDITO: NOT READY` and a word cap — unbounded
+   prompts make it echo file contents instead of reviewing. Always verify a finding against the code before accepting it: one
    claim per review has been wrong so far, and accepting it would have written a false rationale into the
    repo permanently.
 
@@ -83,15 +97,18 @@ genuinely ambiguous):
    missing/unauthenticated, or the account hit its usage limit), the cross-model pass did **not** run: say
    so, do not count it as done, and do not substitute `deepseek-review.sh spec`. STOP and ask the user to
    choose: wait for Codex, or waive the cross-model pass for this change. A waiver is the user's decision,
-   never the session's; record it in the proposal (`**Decisões:**`) with the date. The `spec-reviewer`
-   pass is still required and still gates.
+   never the session's; record it, quoting the user's own words, with
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/review-log.py" waive --product <workspace>/menthoros-product --change <change-id> --reviewer codex --quote "<what the user wrote>" --reason "<why>"`.
+   Do not write waivers or verdicts in `proposal.md`: that edit changes the content the verdict is tied to.
+   The `spec-reviewer` pass is still required and still gates.
 
    Why (calibration of 2026-12-17, `menthoros-brain`, R11): a reviewer that only receives the spec
    documents cannot check a premise against the code. Across 15 document-only reviews of specs with known
    defects, none found the main defect; one model rejected every spec, the other approved almost all of
    them. On `add-pwa-update-notice` the corrected spec was reviewed only by that fallback and the change
    shipped with a defect the `spec-reviewer` finds in about a minute when it reads the installed library.
-3. Clean tree: if there are uncommitted changes, STOP and warn.
+3. `review-log.py check` (step 2) exited `0`; otherwise STOP. Commit the change's `reviews/<change-id>/` in
+   `menthoros-product` by explicit path. Clean tree: if there are other uncommitted changes, STOP and warn.
 4. **Worktree da change — nunca checkout no diretório principal.** HEAD é do diretório, não da sessão:
    um checkout no principal troca a branch de toda sessão que estiver nele (incidentes 2026-08-09 e
    2026-11-04 no `CLAUDE.md` raiz). O principal fica sempre em `develop`; o `git-guard` bloqueia troca
@@ -142,8 +159,8 @@ genuinely ambiguous):
    - Tasks with no testable behavior may skip the test — justify it.
 5. Mark the task `[x]` in `tasks.md` and report files/validation/follow-ups.
 
-The branch must already exist (Mode A), and the work runs in its worktree (same precondition as Mode C,
-step 1). Never `--no-verify` / `@SuppressWarnings` / casts to bypass.
+The branch must already exist (Mode A), the work runs in its worktree and the DoR must hold (same
+preconditions as Mode C, step 1). Never `--no-verify` / `@SuppressWarnings` / casts to bypass.
 
 ## Mode C — `run <change-id> [--step]` (autonomous: stack and execute all remaining tasks in sequence)
 
@@ -155,6 +172,10 @@ Work the change's `tasks.md` top to bottom, autonomously, on the already-created
    find its path in `git worktree list` and `cd` into it (no `EnterWorktree` — see Mode A, step 4). If the
    branch has no worktree, STOP and tell the user to run `/menthoros-workflow:implement init <change-id>`; never `checkout`
    it in the main directory.
+   The DoR must hold for the spec as it is now:
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/review-log.py" check --product <workspace>/menthoros-product --change <change-id>` exits `0`. On `1`, STOP, show the output and go back to Mode A, step 2; on
+   `2`, STOP. A change whose DoR predates version 1.11.0 has no `reviews/<change-id>/`: say so and ask the
+   user whether to review again or go on without a record.
 2. Build the queue with `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/task-queue.py" <tasks.md>` — the unchecked (`[ ]`) implementation
    tasks, in order. That output **is** the queue, in every entry path: a fresh `run`, a resumed `run`,
    and `--step`. Items under `## Validação pós-deploy` are never in it: do not implement, simulate or
