@@ -3,6 +3,14 @@
 Todas as mudanças relevantes do `menthoros-workflow`. Formato: [Keep a Changelog](https://keepachangelog.com/),
 versionamento [SemVer](https://semver.org/).
 
+## [1.12.0] — 2026-12-27
+### Added
+- `scripts/kimi-review.sh`: cross-model review with Kimi Code (read-only, over a copy without `.env*`), the
+  first fallback when Codex is unreachable or out of quota, including the DoR at `/menthoros-workflow:implement init`.
+### Changed
+- `review-log.py check`: a `kimi` record satisfies the cross-model pass; a `NOT READY` from it gates.
+- `/qa`: DeepSeek runs only when both Codex and Kimi fail.
+
 ## [1.11.0] — 2026-12-26
 ### Added
 - `scripts/review-log.py`: saves every DoR and QA review in full at `menthoros-product/reviews/<change-id>/`

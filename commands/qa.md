@@ -30,14 +30,18 @@ The Claude reviewers above run on **Sonnet**. To catch the blind spots a single 
 **Convergence rule:** a finding where **Claude and Codex agree is a strong signal** (raise its priority); where
 they diverge, investigate before dismissing.
 
-**Codex unreachable — DeepSeek fallback.** If neither `/codex:*` nor `codex exec` is reachable (CLI not
-installed, not authenticated, or errors out), do NOT silently skip the cross-model pass — run
+**Codex unreachable — Kimi fallback.** If neither `/codex:*` nor `codex exec` is reachable (CLI not
+installed, not authenticated, usage limit, or errors out), do NOT silently skip the cross-model pass — run
+`bash "${CLAUDE_PLUGIN_ROOT}/scripts/kimi-review.sh" review --cwd <repo> --base develop` (`adversarial` for
+the Full-track/high-risk case), in the background. Record it with `--reviewer kimi`. Same discipline as Codex.
+
+**Kimi fails too — DeepSeek.** Only if the Kimi script also exits non-zero, run
 `bash "${CLAUDE_PLUGIN_ROOT}/scripts/deepseek-review.sh" review --base develop --cwd <repo>` (add
 `adversarial` instead of `review` for the Full-track/high-risk case) instead. It needs `DEEPSEEK_API_KEY` in
 the environment or a `.env` above the repo. Same discipline as Codex: cap the words (the script already
 does, `--max-words` to change it), never accept a finding without checking it against the code, and treat
 Claude+DeepSeek agreement as a strong signal exactly like Claude+Codex. This keeps a second model in the
-gate at all times — Codex first, DeepSeek only when Codex is down, never both by default (cost/latency).
+gate at all times — Codex, then Kimi, then DeepSeek; never more than one by default (cost/latency).
 
 ### Record the reviews
 
