@@ -3,6 +3,11 @@
 Todas as mudanças relevantes do `menthoros-workflow`. Formato: [Keep a Changelog](https://keepachangelog.com/),
 versionamento [SemVer](https://semver.org/).
 
+## [1.12.1] — 2026-12-27
+### Fixed
+- `kimi-review.sh spec`: the prompt now carries the `spec-reviewer` "Severity and verdict" rule and asks to
+  quote the spec before claiming something is missing. Without it Kimi inflated gaps to Major.
+
 ## [1.12.0] — 2026-12-27
 ### Added
 - `scripts/kimi-review.sh`: cross-model review with Kimi Code (read-only, over a copy without `.env*`), the
