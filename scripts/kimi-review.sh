@@ -85,6 +85,15 @@ case "$mode" in
 esac
 prompt="$task The repository code is under code-*/: read it to confirm each finding and do not report what you did not check. Do not restate the input. Answer in PT-BR, at most $max_words words. The last line must be exactly 'VEREDITO: READY' or 'VEREDITO: NOT READY' (NOT READY only with at least one Critical, Important or Major finding)."
 
+# A régua do DoR é a do spec-reviewer, lida de lá para não haver segunda cópia; sem ela o Kimi inflava.
+if [ "$mode" = spec ]; then
+  rule="$(awk '/^## /{on=($0=="## Severity and verdict")} on' "$(dirname "$0")/../agents/spec-reviewer.md")"
+  [ -n "$rule" ] || die 1 "severity rule not found in agents/spec-reviewer.md: the review did NOT run"
+  prompt="$prompt Before claiming that something is missing, quote what the spec says about it. Classify with this rule:
+
+$rule"
+fi
+
 printf -- '---\nname: readonly-reviewer\ndescription: revisor somente leitura\ntools:\n  - Read\n  - Grep\n  - Glob\n---\n${base_prompt}\n' > "$tmp/agent.md"
 
 (cd "$tmp/work" && "$kimi" --agent-file "$tmp/agent.md" -m "${KIMI_REVIEW_MODEL:-kimi-code/k3.1-pro}" \

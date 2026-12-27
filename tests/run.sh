@@ -709,6 +709,7 @@ git -C "$kr" checkout -q -b feat; printf 'b\n' > "$kr/a.txt"
 cat > "$d/kimi" <<'FAKE'
 #!/usr/bin/env bash
 [ -n "${FAIL:-}" ] && exit 1
+[ -n "${PROMPT_OUT:-}" ] && printf '%s' "${!#}" > "$PROMPT_OUT"
 seen="env=$(find . -name '.env*' | wc -l | tr -d ' ') code=$(cat code-1/a.txt) diff=$(grep -c '^+b' diff.patch 2>/dev/null) spec=$(ls spec 2>/dev/null)"
 printf '{"role":"assistant","content":"rascunho"}\n{"role":"assistant","content":"%s\\nVEREDITO: READY"}\n' "$seen"
 FAKE
@@ -724,6 +725,9 @@ qexpect "review: uncommitted change, no .env, final message only" "$(kreview rev
 VEREDITO: READY"
 qexpect "spec: change files plus code at HEAD" "$(kreview spec "$d/proposal.md" --cwd "$kr")" "env=0 code=a diff= spec=proposal.md
 VEREDITO: READY"
+rule(){ PROMPT_OUT="$d/prompt" kreview "$@" >/dev/null; grep -c 'NOT READY only when there is at least one Critical or Major' "$d/prompt"; }
+qexpect "spec prompt carries the spec-reviewer severity rule" "$(rule spec "$d/proposal.md" --cwd "$kr")" 1
+qexpect "review prompt does not"                              "$(rule review --cwd "$kr")" 0
 qexpect "Kimi failure -> not reviewed"      "$(FAIL=1 kreview review --cwd "$kr" >/dev/null; echo $?)" 1
 qexpect "spec without path -> nothing"      "$(kreview spec --cwd "$kr" >/dev/null; echo $?)"          65
 git -C "$kr" checkout -q a.txt
