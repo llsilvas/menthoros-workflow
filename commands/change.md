@@ -69,7 +69,9 @@ Follow the repo's `CLAUDE.md` for conventions and output language (PT-BR).
      unresolved ones in the proposal's "Open Questions & Assumptions" section.
    - **Pre-mortem (cross-model, `/codex:adversarial-review`):** if the `codex` plugin is installed, run an
      adversarial pass over the design ("how does this approach fail? what does it assume?") — an independent
-     model family, outside the Claude quota. Fold the findings into "Riscos e mitigações". (This replaces the
+     model family, outside the Claude quota. If Codex is unreachable, run
+     `bash "${CLAUDE_PLUGIN_ROOT}/scripts/kimi-review.sh" spec <change-dir> --cwd <affected repo>` instead.
+     Fold the findings into "Riscos e mitigações". (This replaces the
      never-implemented `the-fool`; the DoR check stays with `spec-reviewer` in `/menthoros-workflow:implement init`.)
 5. **Hand off** — report the change path and the next commands:
    `/menthoros-workflow:implement init <change-id>` -> `/menthoros-workflow:implement run <change-id>` (add `--step` on Full) -> `/menthoros-workflow:qa` -> `/menthoros-workflow:pr <change-id>` -> `/menthoros-workflow:done <change-id>`.

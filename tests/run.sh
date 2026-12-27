@@ -671,6 +671,13 @@ qexpect "o Codex revê o mesmo conteúdo e aprova -> 0"          "$(rl "$t" chec
 rm -rf "$t"
 
 t="$(rfix Fast)"
+rrec "$t" 1 spec-reviewer "$R" >/dev/null; rrec "$t" 1 kimi "$R" >/dev/null
+qexpect "Kimi vale como modelo cruzado -> 0"                   "$(rl "$t" check)" 0
+rrec "$t" 1 kimi "$N" >/dev/null
+qexpect "NOT READY do Kimi barra -> 1"                         "$(rl "$t" check)" 1
+rm -rf "$t"
+
+t="$(rfix Fast)"
 qexpect "CA9 parecer sem VEREDITO é recusado"                  "$(rrec "$t" 1 spec-reviewer 'parece bom')" 1
 qexpect "CA9 veredito fora da última linha é recusado"         "$(rrec "$t" 1 spec-reviewer "$R
 obs")" 1
@@ -693,6 +700,35 @@ echo '# sem trilha' > "$t/openspec/changes/chg/proposal.md"
 rrec "$t" 2 spec-reviewer "$R" >/dev/null
 qexpect "trilha não identificada conta como Full -> 1"         "$(rl "$t" check)" 1
 rm -rf "$t"
+
+# ---- kimi-review: preflight, isolated copy and final message (fake CLI, no network) ----
+d="$(mktemp -d)"; kr="$(newrepo develop)"
+printf 'a\n' > "$kr/a.txt"; echo 'S=1' > "$kr/.env"
+git -C "$kr" add -A; git -C "$kr" commit -q -m base
+git -C "$kr" checkout -q -b feat; printf 'b\n' > "$kr/a.txt"
+cat > "$d/kimi" <<'FAKE'
+#!/usr/bin/env bash
+[ -n "${FAIL:-}" ] && exit 1
+seen="env=$(find . -name '.env*' | wc -l | tr -d ' ') code=$(cat code-1/a.txt) diff=$(grep -c '^+b' diff.patch 2>/dev/null) spec=$(ls spec 2>/dev/null)"
+printf '{"role":"assistant","content":"rascunho"}\n{"role":"assistant","content":"%s\\nVEREDITO: READY"}\n' "$seen"
+FAKE
+chmod +x "$d/kimi"; echo p > "$d/proposal.md"
+kreview(){ KIMI_BIN="$d/kimi" bash "$SCRIPTS/kimi-review.sh" "$@" 2>/dev/null; }
+
+echo "kimi-review — preflight and isolated copy:"
+qexpect "unknown mode -> usage error"       "$(kreview bogus >/dev/null; echo $?)"                     64
+qexpect "flag without value -> usage error" "$(kreview review --cwd >/dev/null; echo $?)"              64
+qexpect "missing cwd -> not found"          "$(kreview review --cwd "$d/nope" >/dev/null; echo $?)"    66
+qexpect "CLI missing -> 69"                 "$(KIMI_BIN="$d/nope" bash "$SCRIPTS/kimi-review.sh" review --cwd "$kr" >/dev/null 2>&1; echo $?)" 69
+qexpect "review: uncommitted change, no .env, final message only" "$(kreview review --cwd "$kr")" "env=0 code=b diff=1 spec=
+VEREDITO: READY"
+qexpect "spec: change files plus code at HEAD" "$(kreview spec "$d/proposal.md" --cwd "$kr")" "env=0 code=a diff= spec=proposal.md
+VEREDITO: READY"
+qexpect "Kimi failure -> not reviewed"      "$(FAIL=1 kreview review --cwd "$kr" >/dev/null; echo $?)" 1
+qexpect "spec without path -> nothing"      "$(kreview spec --cwd "$kr" >/dev/null; echo $?)"          65
+git -C "$kr" checkout -q a.txt
+qexpect "no diff -> nothing to review"      "$(kreview review --cwd "$kr" >/dev/null; echo $?)"        65
+rm -rf "$d" "$kr"
 
 # ---- plugin manifest — must be loadable (regression guard for the 1.8.2 fallback bug) ----
 echo "plugin manifest — must be valid & loadable:"

@@ -141,9 +141,9 @@ class Log:
         if not any(r["round"] == last and r["reviewer"] == "spec-reviewer" for r in reviews) \
                 and not waived("spec-reviewer"):
             why.append(f"rodada {last}: falta o parecer do spec-reviewer")
-        # A ausência do Codex é dispensada para a change; um NOT READY dele, só para o conteúdo revisado.
-        if not any(r["reviewer"] == "codex" for r in reviews) and not waived("codex", any_content=True):
-            why.append("falta o parecer do Codex, ou a dispensa dele")
+        # A ausência do modelo cruzado é dispensada para a change; um NOT READY, só para o conteúdo revisado.
+        if not any(r["reviewer"] in ("codex", "kimi") for r in reviews) and not waived("codex", any_content=True):
+            why.append("falta o parecer do Codex (ou do Kimi), ou a dispensa do Codex")
         track = TRACK.search((self.spec / "proposal.md").read_text(encoding="utf-8"))
         if not track or track.group(1) == "Full":
             first = min(r["round"] for r in self.dor("review"))

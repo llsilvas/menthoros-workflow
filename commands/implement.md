@@ -34,7 +34,7 @@ genuinely ambiguous):
    **Record every review, whatever its verdict.** Each reviewer ends with a last line `VEREDITO: READY` or
    `VEREDITO: NOT READY`. Save its final message in full, unedited, to a temporary file and record it
    before touching the spec:
-   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/review-log.py" record --product <workspace>/menthoros-product --change <change-id> --gate dor --round <n> --reviewer spec-reviewer|codex --file <file>`.
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/review-log.py" record --product <workspace>/menthoros-product --change <change-id> --gate dor --round <n> --reviewer spec-reviewer|codex|kimi --file <file>`.
    Reviewers of the same spec content share the round number; a corrected spec starts the next one. The
    verdict is read from the text, never typed by the session, and it is tied to the spec content **on disk
    when you record**, so do not edit the spec while a review is running. Exit `1` = refused, with the
@@ -93,10 +93,15 @@ genuinely ambiguous):
    claim per review has been wrong so far, and accepting it would have written a false rationale into the
    repo permanently.
 
-   **Codex unreachable — there is no document-only fallback.** If Codex is not reachable at all (CLI
-   missing/unauthenticated, or the account hit its usage limit), the cross-model pass did **not** run: say
+   **Codex unreachable — Kimi fallback.** If Codex is not reachable at all (CLI missing/unauthenticated, or
+   the account hit its usage limit), `git fetch` each affected repo and run, in the background,
+   `bash "${CLAUDE_PLUGIN_ROOT}/scripts/kimi-review.sh" spec <change-dir> --cwd <affected repo> [--cwd <other>]`
+   (it reads the code at `origin/develop`). Record its output with `--reviewer kimi`: it satisfies the
+   cross-model pass, and a `NOT READY` from it gates. Say that Kimi ran instead of Codex.
+
+   **Both unreachable — there is no document-only fallback.** The cross-model pass did **not** run: say
    so, do not count it as done, and do not substitute `deepseek-review.sh spec`. STOP and ask the user to
-   choose: wait for Codex, or waive the cross-model pass for this change. A waiver is the user's decision,
+   choose: wait, or waive the cross-model pass for this change. A waiver is the user's decision,
    never the session's; record it, quoting the user's own words, with
    `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/review-log.py" waive --product <workspace>/menthoros-product --change <change-id> --reviewer codex --quote "<what the user wrote>" --reason "<why>"`.
    Do not write waivers or verdicts in `proposal.md`: that edit changes the content the verdict is tied to.
