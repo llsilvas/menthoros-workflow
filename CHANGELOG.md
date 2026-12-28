@@ -3,6 +3,16 @@
 Todas as mudanças relevantes do `menthoros-workflow`. Formato: [Keep a Changelog](https://keepachangelog.com/),
 versionamento [SemVer](https://semver.org/).
 
+## [1.14.0] — 2026-12-28
+### Added
+- **ROI ledger in `/done` (A9).** New step `2b`: after `## Validação pós-deploy` (or at the end), the
+  command writes a `## ROI ledger` block in `tasks.md` — `prometido`, `metrica`, `ler_em` (today + 30
+  days) and `entregue`. The result is read 30 days later, not at merge time: closed is not proven.
+- `scripts/roi-ledger.py`: reads the block in a `tasks.md` (exit 0 ok / 1 due / 3 no block) or scans
+  `openspec/changes` and prints `DUE`, `OK` lines plus the count of ledgers due without a reading. A due
+  ledger is filled with the measured value and its source, or `sem dado — <motivo>`. It never blocks
+  archiving.
+
 ## [1.12.1] — 2026-12-27
 ### Fixed
 - `kimi-review.sh spec`: the prompt now carries the `spec-reviewer` "Severity and verdict" rule and asks to

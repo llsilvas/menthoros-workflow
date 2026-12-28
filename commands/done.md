@@ -77,6 +77,25 @@ resolved. Run `/menthoros-workflow:done <change-id>` again to record a validatio
    A deferred item is still an open item: deferring changes the deadline, not the state. The only ways
    out of `VALIDATION_PENDING` are a recorded result or the user explicitly removing the item from
    `tasks.md` with the reason written in its place.
+2b. **ROI ledger — prometido x entregue.** Closed is not proven: record what the change promised so the
+   result can be read 30 days later. In `tasks.md`, after `## Validação pós-deploy` (or at the end when
+   the change has none), add the block with that exact heading:
+
+   ```
+   ## ROI ledger
+   - prometido: <uma linha, do Why/What Changes da proposal>
+   - metrica: <nome e alvo, ou "sem metrica mensuravel">
+   - ler_em: YYYY-MM-DD   (hoje + 30 dias)
+   - entregue:
+   ```
+
+   Then read the queue:
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/roi-ledger.py" <workspace>/menthoros-product/openspec/changes`
+   (exit `1` = at least one ledger due). For each `DUE` change, fill `entregue` with the measured value
+   **and its source**, or `sem dado — <motivo>`; never estimate. A deferred reading keeps `entregue:`
+   empty and moves `ler_em` forward with the reason written next to it. The ledger never blocks
+   archiving: it is measured 30 days later, not at merge time.
+
 3. Update the change's line in `openspec/SPRINTS.md` (mark done / move; with validation pending, write
    the state and the deadline instead of marking it done).
 4. Clean up locally, **without checkout** (the main directory is already on `develop`, and the `git-guard`
