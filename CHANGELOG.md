@@ -3,6 +3,20 @@
 Todas as mudanças relevantes do `menthoros-workflow`. Formato: [Keep a Changelog](https://keepachangelog.com/),
 versionamento [SemVer](https://semver.org/).
 
+## [1.13.0] — 2026-12-28
+### Added
+- Sonnet as the fallback for Codex at the DoR (`/implement init`): when Codex is unreachable, a fresh-context
+  pass on the `spec-reviewer` agent (`scripts/claude-run.sh dor` from the skills repo, or a subagent with
+  `model: sonnet`), recorded as `--reviewer sonnet`. Founder decision of 2026-12-28. It is the same family
+  as the author, so `review-log.py check` accepts it but prints `obs:` saying the cross-model pass did not
+  run, and the command says to report it as such.
+- `review-log.py`: a `sonnet` record satisfies the cross-model requirement and a `NOT READY` from it gates;
+  the `obs:` line keeps the difference visible in the PR body.
+### Changed
+- Kimi retired as fallback in `/change`, `/implement init` and `/qa`: the subscription was cancelled on
+  2026-12-28. `scripts/kimi-review.sh` stays in the repo and `--reviewer kimi` records still count (legacy),
+  but no command calls it. `/qa` falls back from Codex straight to DeepSeek.
+
 ## [1.12.1] — 2026-12-27
 ### Fixed
 - `kimi-review.sh spec`: the prompt now carries the `spec-reviewer` "Severity and verdict" rule and asks to

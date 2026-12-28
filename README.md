@@ -7,7 +7,7 @@ and the quality gate detect whether the cwd is backend (Spring, `pom.xml`) or fr
 > produces (commits, code comments, responses) follows each repo's `CLAUDE.md`, which mandates **PT-BR**.
 
 ## Contents
-- **Commands:** `/menthoros-workflow:change` (classify + **decompose** keep-vs-split when Size ≥ M), `/menthoros-workflow:implement` (`init` → DoR + plan, `<id> <task>` TDD, `run [--step]` autopilot), `/menthoros-workflow:qa` (Claude reviewers + **cross-model Codex pass, Kimi then DeepSeek fallback**), `/menthoros-workflow:pr` (opens a PR — no local merge), `/menthoros-workflow:done` (post-merge: archive + SPRINTS + cleanup).
+- **Commands:** `/menthoros-workflow:change` (classify + **decompose** keep-vs-split when Size ≥ M), `/menthoros-workflow:implement` (`init` → DoR + plan, `<id> <task>` TDD, `run [--step]` autopilot), `/menthoros-workflow:qa` (Claude reviewers + **cross-model Codex pass, DeepSeek fallback**), `/menthoros-workflow:pr` (opens a PR — no local merge), `/menthoros-workflow:done` (post-merge: archive + SPRINTS + cleanup).
 - **Subagents:** `spec-reviewer` (Definition-of-Ready gate, used in `/menthoros-workflow:implement init`), `product-reviewer` (coach-centered product lens, in `/menthoros-workflow:change`), `code-reviewer`, `security-reviewer`, `clean-code-reviewer` (SOLID/patterns), `frontend-reviewer`.
 
 > **Model strategy — tiered review (reliability × cost).** Code review has asymmetric cost (a bug that slips
@@ -22,16 +22,19 @@ and the quality gate detect whether the cwd is backend (Spring, `pom.xml`) or fr
 > - **Codex — cross-model at the gate:** an independent pass in `/menthoros-workflow:qa` and `/menthoros-workflow:implement init`
 >   (`/codex:review`, plus `/codex:adversarial-review` on Full/high-risk) — runs on the OpenAI account,
 >   **outside the Claude budget**. Claude+Codex agreement is the strong signal.
-> - **Kimi — first fallback for Codex** (`/menthoros-workflow:change`, `/menthoros-workflow:implement init`,
->   `/menthoros-workflow:qa`): `scripts/kimi-review.sh review|adversarial|spec` runs Kimi Code with read-only
->   tools over a copy of the tracked files without `.env*`. It is not a sandbox: Kimi can still read absolute
->   paths. Needs `kimi login`. The code goes to Moonshot, whose platform policy allows training on it unless
->   you opt out.
+> - **Sonnet — fallback for Codex at the DoR** (`/menthoros-workflow:implement init`): when Codex is
+>   unreachable, a fresh-context pass on the `spec-reviewer` agent (`scripts/claude-run.sh dor` from the
+>   skills repo, or a subagent with `model: sonnet`), recorded as `--reviewer sonnet`. It is the same
+>   family as the author: the gate accepts it, the report and the PR body have to say it is not a
+>   cross-model pass. Founder decision of 2026-12-28.
+> - **Kimi — retired (2026-12-28):** `scripts/kimi-review.sh` stays in the repo untouched but no command
+>   calls it. The subscription was cancelled, and the R11/R12 calibration had it approving specs with
+>   known defects and returning zero hits in document-only mode.
 > - **DeepSeek — last fallback, in `/menthoros-workflow:qa` only:** `scripts/deepseek-review.sh review|adversarial` — runs when
 >   Codex/`codex exec` is unreachable, over the branch diff. It is **not** a fallback for the DoR at `init`:
 >   a document-only review cannot check a premise against the code (the script's `spec` mode still exists
->   and is tested, but no command calls it). With Codex and Kimi down, `init` stops and asks the user
->   to wait or to waive the cross-model pass. Needs `DEEPSEEK_API_KEY` in the environment or in a `.env`
+>   and is tested, but no command calls it). With Codex and the Sonnet fallback down, `init` stops and asks the user
+>   to wait or to waive the gate. Needs `DEEPSEEK_API_KEY` in the environment or in a `.env`
 >   at or above the cwd — `<workspace>/.env`, outside every repo, is the place. Same verification discipline as Codex: verdict + word cap, check findings against
 >   the code before accepting. Planned next: also run it in parallel with the loop/checklist reviewers for
 >   a few cycles to validate quality before actually moving `frontend-reviewer`/`spec-reviewer`/
