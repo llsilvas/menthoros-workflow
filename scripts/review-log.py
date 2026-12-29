@@ -142,8 +142,16 @@ class Log:
                 and not waived("spec-reviewer"):
             why.append(f"rodada {last}: falta o parecer do spec-reviewer")
         # A ausência do modelo cruzado é dispensada para a change; um NOT READY, só para o conteúdo revisado.
-        if not any(r["reviewer"] in ("codex", "kimi") for r in reviews) and not waived("codex", any_content=True):
-            why.append("falta o parecer do Codex (ou do Kimi), ou a dispensa do Codex")
+        # `sonnet` é o fallback do fundador (28/12/2026): mesma família do autor, roda quando o Codex não
+        # está acessível e o gate o aceita, mas fica registrado como observação. `kimi` segue aceito só
+        # para registro feito antes de 28/12/2026 (assinatura cancelada).
+        if not any(r["reviewer"] in ("codex", "kimi", "sonnet") for r in reviews) and not waived("codex", any_content=True):
+            why.append("falta o parecer do Codex (ou do fallback Sonnet), ou a dispensa do Codex")
+        fallback_note = []
+        if not any(r["reviewer"] in ("codex", "kimi") for r in reviews) \
+                and any(r["reviewer"] == "sonnet" for r in reviews):
+            fallback_note = ["modelo cruzado não rodou: gate satisfeito pelo fallback Sonnet "
+                             "(mesma família do autor, não é modelo cruzado)"]
         track = TRACK.search((self.spec / "proposal.md").read_text(encoding="utf-8"))
         if not track or track.group(1) == "Full":
             first = min(r["round"] for r in self.dor("review"))
@@ -153,6 +161,7 @@ class Log:
                            f"a primeira rodada pede 2 pareceres do spec-reviewer, há {passes}")
         notes = [f"dispensa de {w['reviewer']} em {w.get('date')}: \"{w['quote']}\" — {w['reason']}" for w in used]
         notes += [f"edição após o READY ({c['changed']}): {c['reason']}" for c in carries]
+        notes += fallback_note
         return why, notes
 
 

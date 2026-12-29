@@ -678,6 +678,14 @@ qexpect "NOT READY do Kimi barra -> 1"                         "$(rl "$t" check)
 rm -rf "$t"
 
 t="$(rfix Fast)"
+rrec "$t" 1 spec-reviewer "$R" >/dev/null; rrec "$t" 1 sonnet "$R" >/dev/null
+qexpect "fallback Sonnet satisfaz o gate do DoR -> 0"          "$(rl "$t" check)" 0
+qexpect "fallback Sonnet sai como observação"                  "$(rout "$t" | grep -c 'fallback Sonnet')" 1
+rrec "$t" 1 sonnet "$N" >/dev/null
+qexpect "NOT READY do fallback Sonnet barra -> 1"              "$(rl "$t" check)" 1
+rm -rf "$t"
+
+t="$(rfix Fast)"
 qexpect "CA9 parecer sem VEREDITO é recusado"                  "$(rrec "$t" 1 spec-reviewer 'parece bom')" 1
 qexpect "CA9 veredito fora da última linha é recusado"         "$(rrec "$t" 1 spec-reviewer "$R
 obs")" 1
