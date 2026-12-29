@@ -521,6 +521,28 @@ qexpect "C010-2 id em negrito é achado"                           "$(tq "$tqf" 
 qexpect "C010-2 id entre crases é achado"                         "$(tq "$tqf" --task 1.2)" "0|implementation;"
 rm -f "$tqf"
 
+# ---- roi-ledger — prometido x entregue, lido 30 dias depois (A9) ----
+echo "roi-ledger — prometido x entregue:"
+rl(){ # $1=dir|arquivo, resto=args -> "<exit>|<stdout em uma linha>"
+  local t="$1" out rc; shift
+  out="$(python3 "$SCRIPTS/roi-ledger.py" "$t" "$@" 2>/dev/null | tr '\n\t' ';;')"; rc=${PIPESTATUS[0]}
+  echo "$rc|$out"
+}
+rld="$(mktemp -d)"
+mkdir -p "$rld/due" "$rld/ok" "$rld/futuro" "$rld/sem"
+printf '# Tasks\n## ROI ledger\n- prometido: ganhar tempo\n- metrica: sem metrica mensuravel\n- ler_em: 2026-12-01\n- entregue:\n' > "$rld/due/tasks.md"
+printf '# Tasks\n## ROI ledger\n- prometido: cortar timeout\n- metrica: p95\n- ler_em: 2026-11-01\n- entregue: p95 caiu\n' > "$rld/ok/tasks.md"
+printf '# Tasks\n## ROI ledger\n- prometido: convite\n- metrica: sem metrica mensuravel\n- ler_em: 2027-01-27\n- entregue:\n' > "$rld/futuro/tasks.md"
+printf '# Tasks\n- [ ] 1.1 A\n' > "$rld/sem/tasks.md"
+qexpect "dir com uma vencida -> 1"            "$(rl "$rld" --today 2026-12-28 | cut -d'|' -f1)" 1
+qexpect "dir lista DUE e OK, ignora futuro"   "$(rl "$rld" --today 2026-12-28 | cut -d'|' -f2)" "DUE;due;2026-12-01;ganhar tempo;OK;ok;2026-11-01;cortar timeout;vencidos sem leitura: 1;"
+qexpect "tasks.md vencido -> 1"               "$(rl "$rld/due/tasks.md" --today 2026-12-28 | cut -d'|' -f1)" 1
+qexpect "tasks.md com entregue -> 0"          "$(rl "$rld/ok/tasks.md" --today 2026-12-28 | cut -d'|' -f1)" 0
+qexpect "tasks.md futuro -> 0 (WAIT)"         "$(rl "$rld/futuro/tasks.md" --today 2026-12-28 | cut -d'|' -f1)" 0
+qexpect "tasks.md sem bloco -> 3"             "$(rl "$rld/sem/tasks.md" --today 2026-12-28 | cut -d'|' -f1)" 3
+qexpect "arquivo ausente -> 2"                "$(rl /nao/existe/tasks.md | cut -d'|' -f1)" 2
+rm -rf "$rld"
+
 # ---- check-drift — Product e Brain antes de publicar (R10-ENG-011) ----
 echo "check-drift — drift entre local, remoto, OpenSpec e Kanban:"
 dfix(){ # ecoa a raiz: product/ e brain/ clonados de origins bare, change `chg` ativa com card em Fazendo
